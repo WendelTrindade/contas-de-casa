@@ -504,7 +504,7 @@ function novoLancamento(){
   $$('#f-quem .chip',s).forEach(b=>b.onclick=()=>{f.quem=b.dataset.q;guardar('cdc3_quem',f.quem);$$('#f-quem .chip',s).forEach(c=>c.classList.toggle('on',c===b));});
   $s('#f-data').onchange=()=>{const fut=$s('#f-data').value>hojeISO();if(f.tipo==='saida')$s('#f-pago').checked=!fut;atualizar();};
   atualizar();
-  setTimeout(()=>{try{$s('#f-valor').focus();}catch(e){}},50);
+  try{$s('#f-valor').focus();}catch(e){}
   $s('#f-salvar').onclick=()=>agir(async()=>{
     const valor=lerValor($s('#f-valor').value);
     if(!(valor>0)){toast('Digite o valor.');return;}
@@ -586,7 +586,7 @@ function abrirEdicao(id){
 }
 function pagarParte(x){
   const s=sheet('Pagamento parcial',`<div class="dica">"${esc(x.desc)}" — falta pagar ${fmt(x.valor)}</div><label class="rot">Quanto você pagou agora?</label><input id="p-valor" class="valor-grande" inputmode="decimal" placeholder="0,00"><div class="acoes"><button class="btn" id="p-ok">Registrar pagamento</button></div>`);
-  setTimeout(()=>{try{$('#p-valor',s).focus();}catch(e){}},50);
+  try{$('#p-valor',s).focus();}catch(e){}
   $('#p-ok',s).onclick=()=>agir(async()=>{
     const v=lerValor($('#p-valor',s).value);
     if(!(v>0)||v>=x.valor){toast(v>=x.valor?'Para pagar tudo, use "Pagar".':'Digite um valor menor que '+fmt(x.valor)+'.');return;}
@@ -749,6 +749,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 </body>
 </html>
