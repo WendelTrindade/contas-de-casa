@@ -138,7 +138,8 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 .tipo2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
 .tipo2 button{min-height:50px;border-radius:14px;font-weight:700;background:var(--cartao);border:2px solid var(--linha)}
 .tipo2 button.on.s{background:var(--verm-claro);border-color:var(--vermelho);color:var(--vermelho)}
-.tipo3{grid-template-columns:1fr 1fr 1.3fr}
+.tipo3{grid-template-columns:1fr 1fr}
+.tipo2 button.on.fin{background:var(--c-amar-bg);border-color:var(--c-amar);color:#8A6A00}
 .grade-cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-bottom:14px}
 .cc{border-radius:20px;overflow:hidden;box-shadow:var(--sombra);background:var(--cartao);cursor:pointer;text-align:left;width:100%;padding:0;display:block}
 .cc .frente{padding:16px 18px 14px;color:#fff;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
@@ -228,7 +229,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.4.0';
+const VERSAO_APP = '3.5.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -622,13 +623,14 @@ async function agir(fn,okMsg){
   try{await fn();if(okMsg)toast(okMsg);}catch(e){toast(e.message||'Erro. Tente de novo.');}
 }
 
+async function emLotes(arr,fn,tam){tam=tam||8;for(let i=0;i<arr.length;i+=tam)await Promise.all(arr.slice(i,i+tam).map(fn));}
 /* ---------- novo lançamento ---------- */
 function pessoas(){const extra=D.filter(x=>x.kind==='pessoa').map(x=>x.nome);return Array.from(new Set(PESSOAS.concat(extra)));}
 function novoLancamento(){
   let cs=cartoes();
-  const f={tipo:'saida',modo:'uma',cartao:'',quem:ler('cdc3_quem')||PESSOAS[0],vm:'total',sent:'peguei',parcEditada:false};
+  const f={tipo:'saida',modo:'uma',cartao:'',quem:ler('cdc3_quem')||PESSOAS[0],vm:'total',sent:'peguei',parcEditada:false,fper:'mes',fsis:'price',finEdit:false};
   const s=sheet('Novo lançamento',`
-    <div class="tipo2 tipo3"><button class="s on" data-t="saida">Saiu</button><button class="e" data-t="entrada">Entrou</button><button class="emp" data-t="emp">Empréstimo</button></div>
+    <div class="tipo2 tipo3"><button class="s on" data-t="saida">Saiu</button><button class="e" data-t="entrada">Entrou</button><button class="emp" data-t="emp">Empréstimo</button><button class="fin" data-t="fin">Financiamento</button></div>
 
     <div id="sec-normal">
       <label class="rot">Valor</label><input id="f-valor" class="valor-grande" inputmode="decimal" placeholder="0,00" autocomplete="off">
@@ -660,6 +662,22 @@ function novoLancamento(){
       <label class="interr"><span id="emp-rot-din">Lançar também o dinheiro que entrou</span><input type="checkbox" id="emp-din" checked></label>
     </div>
 
+    <div id="sec-fin" class="oculto">
+      <label class="rot">O que está financiando?</label><input id="fin-desc" placeholder="Ex.: Casa, Carro, Moto">
+      <div class="duas"><div><label class="rot">Valor do bem (opcional)</label><input id="fin-bem" inputmode="decimal" placeholder="0,00"></div><div><label class="rot">Entrada paga (opcional)</label><input id="fin-ent" inputmode="decimal" placeholder="0,00"></div></div>
+      <label class="rot">Valor financiado</label><input id="fin-valor" class="valor-grande" inputmode="decimal" placeholder="0,00">
+      <div class="dica" id="fin-dica-fin">Se você informar o valor do bem e a entrada, o financiado é calculado sozinho.</div>
+      <div class="duas"><div><label class="rot">Nº de parcelas</label><input id="fin-n" type="number" min="1" max="480" value="48" inputmode="numeric"></div><div><label class="rot">Juros (%)</label><input id="fin-taxa" inputmode="decimal" placeholder="0 = sem juros"></div></div>
+      <div class="chips" style="margin-top:10px" id="fin-per"><button type="button" class="chip on" data-p="mes">ao mês</button><button type="button" class="chip" data-p="ano">ao ano</button></div>
+      <label class="rot">Como são as parcelas?</label>
+      <div class="chips" id="fin-sis"><button type="button" class="chip on" data-sis="price">Fixas (Price)</button><button type="button" class="chip" data-sis="sac">Diminuem todo mês (SAC)</button></div>
+      <div class="duas"><div><label class="rot">Seguro/taxas por mês</label><input id="fin-seg" inputmode="decimal" placeholder="0,00"></div><div id="fin-bloco-parc"><label class="rot">Parcela do banco</label><input id="fin-parc" inputmode="decimal" placeholder="se souber"></div></div>
+      <div class="dica">Se o banco informou o valor da parcela, digite aqui que ele vale no lugar do cálculo.</div>
+      <div class="card" style="margin-top:12px"><div class="dica" id="fin-resumo" style="margin:0;color:var(--texto)"></div></div>
+      <div class="duas"><div><label class="rot">Data da compra / entrada</label><input id="fin-data" type="date" value="${hojeISO()}"></div><div><label class="rot">1º vencimento</label><input id="fin-venc" type="date" value="${dataNoMes(addMes(mesDe(hojeISO()),1),parseInt(hojeISO().slice(8,10),10))}"></div></div>
+      <label class="interr"><span>Lançar a entrada como gasto já pago</span><input type="checkbox" id="fin-lanc-ent" checked></label>
+    </div>
+
     <label class="rot">Quem lançou</label>
     <div class="chips" id="f-quem"></div>
     <div class="inline-novo oculto" id="novo-quem"><input id="nq-nome" placeholder="Nome da pessoa"><button type="button" class="btn peq" id="nq-ok">Adicionar</button></div>
@@ -685,11 +703,37 @@ function novoLancamento(){
     const p=lerValor($s('#emp-parc').value)||0,tot=Math.round(p*n*100)/100;
     $s('#emp-resumo').innerHTML=`${n}x de <b>${fmt(p)}</b> = total de <b>${fmt(tot)}</b>${tot>V?` (juros de ${fmt(tot-V)})`:''}`;
   }
+  function tabelaFin(){
+    const bem=lerValor($s('#fin-bem').value),ent=lerValor($s('#fin-ent').value);
+    if(isFinite(bem)&&bem>0&&!f.finEdit){const fin=Math.max(0,Math.round((bem-(isFinite(ent)?ent:0))*100)/100);if(fin>0)$s('#fin-valor').value=String(fin.toFixed(2)).replace('.',',');}
+    const F=lerValor($s('#fin-valor').value),n=Math.max(1,Math.min(480,parseInt($s('#fin-n').value,10)||1));
+    let t=lerValor($s('#fin-taxa').value);if(!isFinite(t)||t<0)t=0;
+    const i=f.fper==='ano'?Math.pow(1+t/100,1/12)-1:t/100;
+    let seg=lerValor($s('#fin-seg').value);if(!isFinite(seg)||seg<0)seg=0;
+    const pf=lerValor($s('#fin-parc').value);
+    if(!(F>0))return {ok:false,lista:[]};
+    const lista=[];let saldo=F;
+    for(let k=1;k<=n;k++){
+      const jur=saldo*i;let am,parc;
+      if(f.fsis==='sac'){am=F/n;parc=am+jur;}
+      else{const p=(isFinite(pf)&&pf>0)?pf:(i>0?F*i/(1-Math.pow(1+i,-n)):F/n);parc=p;am=p-jur;}
+      lista.push({parcela:Math.round((parc+seg)*100)/100,juros:Math.round(jur*100)/100,amort:Math.round(am*100)/100});
+      saldo=Math.max(0,saldo-am);
+    }
+    return {ok:true,F,n,lista,seg};
+  }
+  function resumoFin(){
+    const t=tabelaFin();
+    if(!t.ok){$s('#fin-resumo').textContent='Preencha o valor financiado para ver as parcelas.';return;}
+    const tot=t.lista.reduce((s,x)=>s+x.parcela,0),jur=t.lista.reduce((s,x)=>s+x.juros,0);
+    $s('#fin-resumo').innerHTML=`${t.n} parcelas · 1ª de <b>${fmt(t.lista[0].parcela)}</b>${f.fsis==='sac'?` · última de <b>${fmt(t.lista[t.n-1].parcela)}</b>`:''}<br>Total a pagar <b>${fmt(tot)}</b> · juros ${fmt(jur)}${t.seg>0?' (com seguro/taxas)':''}`;
+  }
   function atualizar(){
-    const emp=f.tipo==='emp',ent=f.tipo==='entrada',cart=!!f.cartao&&!ent;
+    const emp=f.tipo==='emp',fin=f.tipo==='fin',ent=f.tipo==='entrada',cart=!!f.cartao&&!ent;
     $$('.tipo2 button',s).forEach(b=>b.classList.toggle('on',b.dataset.t===f.tipo));
-    $s('#sec-normal').classList.toggle('oculto',emp);
+    $s('#sec-normal').classList.toggle('oculto',emp||fin);
     $s('#sec-emp').classList.toggle('oculto',!emp);
+    $s('#sec-fin').classList.toggle('oculto',!fin);
     $s('#bloco-forma').classList.toggle('oculto',ent);
     $s('#bloco-pago').classList.toggle('oculto',cart);
     $s('#rot-pago').textContent=ent?'Já recebi':'Já está pago';
@@ -703,6 +747,7 @@ function novoLancamento(){
     $s('#dica-fatura').textContent='';
     if(cart){const c=cs.find(x=>x.nome===f.cartao);if(c){const m0=mesFatura($s('#f-data').value||hojeISO(),c);$s('#dica-fatura').textContent='Primeira fatura: '+nomeMes(m0)+' (vence dia '+c.vence+')';}}
     if(emp){const peg=f.sent==='peguei';$s('#emp-rot-quem').textContent=peg?'Com quem você pegou? (banco, pessoa)':'Para quem você emprestou?';$s('#emp-rot-din').textContent=peg?'Lançar também o dinheiro que entrou':'Lançar também o dinheiro que saiu';$$('#emp-sent .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.s===f.sent));calcParcela();}
+    if(fin){$$('#fin-per .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.p===f.fper));$$('#fin-sis .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.sis===f.fsis));$s('#fin-bloco-parc').classList.toggle('oculto',f.fsis==='sac');resumoFin();}
   }
   montarCats();montarForma();montarQuem();
   $$('.tipo2 button',s).forEach(b=>b.onclick=()=>{f.tipo=b.dataset.t;if(f.tipo==='entrada'){f.cartao='';montarForma();const sal=cats().find(c=>c.nome==='Salário');if(sal)montarCats('Salário');}atualizar();});
@@ -710,6 +755,10 @@ function novoLancamento(){
   $$('[data-vm]',s).forEach(b=>b.onclick=()=>{f.vm=b.dataset.vm;$$('[data-vm]',s).forEach(c=>c.classList.toggle('on',c===b));atualizar();});
   $$('#emp-sent .chip',s).forEach(b=>b.onclick=()=>{f.sent=b.dataset.s;atualizar();});
   ['#emp-valor','#emp-n','#emp-juros'].forEach(q=>$s(q).oninput=()=>{f.parcEditada=false;calcParcela();});
+  $$('#fin-per .chip',s).forEach(b=>b.onclick=()=>{f.fper=b.dataset.p;atualizar();});
+  $$('#fin-sis .chip',s).forEach(b=>b.onclick=()=>{f.fsis=b.dataset.sis;atualizar();});
+  ['#fin-bem','#fin-ent','#fin-n','#fin-taxa','#fin-seg','#fin-parc'].forEach(q=>$s(q).oninput=()=>{if(q==='#fin-bem'||q==='#fin-ent')f.finEdit=false;resumoFin();});
+  $s('#fin-valor').oninput=()=>{f.finEdit=true;resumoFin();};
   $s('#emp-parc').oninput=()=>{f.parcEditada=true;calcParcela();};
   $s('#f-data').onchange=()=>{const fut=$s('#f-data').value>hojeISO();if(f.tipo==='saida')$s('#f-pago').checked=!fut;atualizar();};
   // adicionar na hora (+)
@@ -739,7 +788,19 @@ function novoLancamento(){
     const btn=$s('#f-salvar');
     const grupo='g'+Date.now().toString(36);
     const lista=[];
-    if(f.tipo==='emp'){
+    if(f.tipo==='fin'){
+      const t=tabelaFin();
+      const desc0=($s('#fin-desc').value||'').trim();
+      if(!desc0){toast('Diga o que está financiando.');return;}
+      if(!t.ok){toast('Digite o valor financiado.');return;}
+      const d0=$s('#fin-data').value||hojeISO(),v1=$s('#fin-venc').value||dataNoMes(addMes(mesDe(d0),1),parseInt(d0.slice(8,10),10));
+      const ent=lerValor($s('#fin-ent').value);
+      await garantirCat('Financiamentos');
+      const base={kind:'mov',tipo:'saida',cat:'Financiamentos',quem:f.quem,cartao:'',compra:'',dataPag:'',origem:'financiamento'};
+      if($s('#fin-lanc-ent').checked&&isFinite(ent)&&ent>0)lista.push(Object.assign({},base,{desc:'Entrada — '+desc0,valor:ent,data:d0,mes:mesDe(d0),pago:true,dataPag:d0,parcN:1,nParc:1,grupo:''}));
+      const dia=parseInt(v1.slice(8,10),10),m1=mesDe(v1);
+      t.lista.forEach((x,k)=>{const mi=addMes(m1,k);lista.push(Object.assign({},base,{desc:'Financiamento — '+desc0,valor:x.parcela,jurosParc:x.juros,amortParc:x.amort,data:k===0?v1:dataNoMes(mi,dia),mes:mi,pago:false,parcN:k+1,nParc:t.n,grupo}));});
+    }else if(f.tipo==='emp'){
       const V=lerValor($s('#emp-valor').value),n=Math.max(1,Math.min(120,parseInt($s('#emp-n').value,10)||1));
       const com=($s('#emp-com').value||'').trim();
       const parc=lerValor($s('#emp-parc').value);
@@ -777,7 +838,7 @@ function novoLancamento(){
       }
     }
     btn.disabled=true;btn.textContent='Salvando…';
-    try{for(const o of lista)D.push(await db.criar(o));}catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
+    try{let feitos=0;await emLotes(lista,async o=>{D.push(await db.criar(o));feitos++;if(lista.length>20)btn.textContent='Salvando '+feitos+' de '+lista.length+'…';});}catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
     fecharSheet();
     mes=lista[lista.length>1&&lista[0].origem==='emprestimo'?0:0].mes;
     toast(lista.length>1?lista.length+' lançamentos criados.':'Lançado!');
@@ -801,6 +862,7 @@ function abrirEdicao(id){
     <label class="rot">Valor</label><input id="e-valor" class="valor-grande" inputmode="decimal" value="${String(x.valor.toFixed(2)).replace('.',',')}">
     <label class="rot">O que foi?</label><input id="e-desc" value="${esc(x.desc)}">
     <label class="rot">Categoria</label><select id="e-cat">${cats().map(c=>`<option ${c.nome===x.cat?'selected':''}>${esc(c.nome)}</option>`).join('')}${cats().some(c=>c.nome===x.cat)?'':`<option selected>${esc(x.cat)}</option>`}</select>
+    ${(x.origem==='financiamento'&&x.amortParc!==undefined)?`<div class="dica">Nesta parcela: amortização ${fmt(x.amortParc)} · juros ${fmt(x.jurosParc)}${x.valor-x.amortParc-x.jurosParc>0.009?' · seguro/taxas '+fmt(x.valor-x.amortParc-x.jurosParc):''}</div>`:''}
     ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data (vencimento)</label><input id="e-data" type="date" value="${esc(x.data)}">${serie?'<div class="dica">Nas outras parcelas muda só o dia do mês.</div>':''}`}
     <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
     <label class="rot">Quem</label><select id="e-quem">${pessoas().map(p=>`<option ${p===x.quem?'selected':''}>${esc(p)}</option>`).join('')}${pessoas().includes(x.quem)?'':`<option selected>${esc(x.quem)}</option>`}</select>
@@ -823,7 +885,7 @@ function abrirEdicao(id){
     if(serie&&escopo==='todas')alvos=grupo.slice();
     if(alvos.length>1&&!confirm('Aplicar a mudança em '+alvos.length+' lançamentos?'))return;
     for(const a of alvos){
-      const n=Object.assign({},a,{valor:v,desc,cat,quem});
+      const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem});
       if(a.id===x.id){
         if(pg!==!!x.pago){n.pago=pg;n.dataPag=pg?hojeISO():'';}
         if(!cart){n.data=novaData;n.mes=mesDe(novaData);}
@@ -835,7 +897,7 @@ function abrirEdicao(id){
     fecharSheet();render();toast(alvos.length>1?alvos.length+' lançamentos atualizados.':'Salvo.');
   });
   const pg2=$s('#e-pagar');if(pg2)pg2.onclick=()=>abrirPagamento(x);
-  const apagar=(alvo,msg)=>{if(!confirm(msg))return;agir(async()=>{for(const a of alvo)await db.excluir(a.id);const ids=new Set(alvo.map(a=>a.id));D=D.filter(d=>!ids.has(d.id));fecharSheet();render();},alvo.length>1?alvo.length+' lançamentos excluídos.':'Excluído.');};
+  const apagar=(alvo,msg)=>{if(!confirm(msg))return;agir(async()=>{await emLotes(alvo,a=>db.excluir(a.id));const ids=new Set(alvo.map(a=>a.id));D=D.filter(d=>!ids.has(d.id));fecharSheet();render();},alvo.length>1?alvo.length+' lançamentos excluídos.':'Excluído.');};
   $s('#e-excluir').onclick=()=>apagar([x],'Excluir só "'+x.desc+'" deste mês?');
   const ep=$s('#e-excluir-prox');if(ep)ep.onclick=()=>apagar(grupo.filter(d=>d.mes>=x.mes),'Excluir esta e as próximas ('+nProx+' lançamentos)?');
   const et=$s('#e-excluir-todas');if(et)et.onclick=()=>apagar(grupo.slice(),'Excluir a série inteira ('+grupo.length+' lançamentos, inclusive os já pagos)?');
@@ -1097,6 +1159,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
