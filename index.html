@@ -138,6 +138,13 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 .tipo2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
 .tipo2 button{min-height:50px;border-radius:14px;font-weight:700;background:var(--cartao);border:2px solid var(--linha)}
 .tipo2 button.on.s{background:var(--verm-claro);border-color:var(--vermelho);color:var(--vermelho)}
+.tipo3{grid-template-columns:1fr 1fr 1.3fr}
+.tipo2 button.on.emp{background:var(--c-azul-bg);border-color:var(--c-azul);color:var(--c-azul)}
+.com-mais{display:flex;gap:8px}
+.btn-mais{flex:none;width:48px;min-height:48px;border-radius:12px;background:var(--verde-claro);color:var(--verde);font-size:26px;font-weight:700;line-height:1}
+.inline-novo{display:grid;gap:8px;margin-top:8px;padding:12px;border-radius:12px;background:var(--cartao);border:1.5px dashed var(--verde)}
+.chip.add{border-style:dashed;color:var(--verde)}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tipo2 button.on.e{background:var(--verde-claro);border-color:var(--verde);color:var(--verde)}
 .valor-grande{font-size:30px;font-weight:800;text-align:center}
 .interr{display:flex;align-items:center;justify-content:space-between;background:var(--cartao);border:1.5px solid var(--linha);border-radius:12px;padding:12px 14px;margin-top:14px;font-weight:600}
@@ -202,7 +209,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.2.0';
+const VERSAO_APP = '3.3.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -561,87 +568,165 @@ async function agir(fn,okMsg){
 }
 
 /* ---------- novo lançamento ---------- */
+function pessoas(){const extra=D.filter(x=>x.kind==='pessoa').map(x=>x.nome);return Array.from(new Set(PESSOAS.concat(extra)));}
 function novoLancamento(){
-  const cs=cartoes();
-  const f={tipo:'saida',cartao:'',quem:ler('cdc3_quem')||PESSOAS[0]};
+  let cs=cartoes();
+  const f={tipo:'saida',modo:'uma',cartao:'',quem:ler('cdc3_quem')||PESSOAS[0],vm:'total',sent:'peguei',parcEditada:false};
   const s=sheet('Novo lançamento',`
-    <div class="tipo2"><button class="s on" data-t="saida">Saiu dinheiro</button><button class="e" data-t="entrada">Entrou dinheiro</button></div>
-    <label class="rot">Valor</label><input id="f-valor" class="valor-grande" inputmode="decimal" placeholder="0,00" autocomplete="off">
-    <label class="rot">O que foi?</label><input id="f-desc" placeholder="Ex.: Mercado, Luz, Salário" autocomplete="off">
-    <label class="rot">Categoria</label><select id="f-cat">${cats().map(c=>`<option>${esc(c.nome)}</option>`).join('')}</select>
-    <div id="bloco-forma"><label class="rot">Como pagou?</label><div class="chips" id="f-forma"><button type="button" class="chip on" data-c="">Pix / dinheiro / débito</button>${cs.map(c=>`<button type="button" class="chip" data-c="${esc(c.nome)}">💳 ${esc(c.nome)}</button>`).join('')}</div>${cs.length?'':'<div class="dica">Para compras no cartão, cadastre o cartão em Cartões.</div>'}</div>
-    <label class="rot" id="rot-data">Data</label><input id="f-data" type="date" value="${hojeISO()}">
-    <label class="interr" id="bloco-pago"><span id="rot-pago">Já está pago</span><input type="checkbox" id="f-pago" checked></label>
-    <div id="bloco-cartao" class="oculto">
-      <label class="rot">Quantas parcelas?</label><input id="f-parc" type="number" min="1" max="60" value="1" inputmode="numeric">
-      <div class="chips" style="margin-top:10px"><button type="button" class="chip on" data-vm="total">O valor é o total</button><button type="button" class="chip" data-vm="parcela">O valor é de cada parcela</button></div>
+    <div class="tipo2 tipo3"><button class="s on" data-t="saida">Saiu</button><button class="e" data-t="entrada">Entrou</button><button class="emp" data-t="emp">Empréstimo</button></div>
+
+    <div id="sec-normal">
+      <label class="rot">Valor</label><input id="f-valor" class="valor-grande" inputmode="decimal" placeholder="0,00" autocomplete="off">
+      <label class="rot">O que foi?</label><input id="f-desc" placeholder="Ex.: Mercado, Luz, Salário" autocomplete="off">
+      <label class="rot">Categoria</label>
+      <div class="com-mais"><select id="f-cat"></select><button type="button" class="btn-mais" id="mais-cat" aria-label="Nova categoria">+</button></div>
+      <div class="inline-novo oculto" id="novo-cat"><input id="nc-nome" placeholder="Nome da nova categoria"><button type="button" class="btn peq" id="nc-ok">Adicionar</button></div>
+      <div id="bloco-forma"><label class="rot">Como pagou?</label><div class="chips" id="f-forma"></div>
+        <div class="inline-novo oculto" id="novo-cartao"><input id="nk-nome" placeholder="Nome do cartão"><input id="nk-fecha" type="number" min="1" max="28" placeholder="Dia que fecha" inputmode="numeric"><input id="nk-vence" type="number" min="1" max="28" placeholder="Dia que vence" inputmode="numeric"><button type="button" class="btn peq" id="nk-ok">Adicionar cartão</button></div>
+      </div>
+      <label class="rot">Como é cobrado?</label>
+      <div class="chips" id="f-modo"><button type="button" class="chip on" data-m="uma">Uma vez</button><button type="button" class="chip" data-m="parc">Parcelado</button><button type="button" class="chip" data-m="rec">Todo mês (recorrente)</button></div>
+      <div id="bloco-n" class="oculto"><label class="rot" id="rot-n">Quantas parcelas?</label><input id="f-n" type="number" min="2" max="60" value="2" inputmode="numeric">
+        <div class="chips oculto" id="bloco-vm" style="margin-top:10px"><button type="button" class="chip on" data-vm="total">O valor é o total</button><button type="button" class="chip" data-vm="parcela">O valor é de cada parcela</button></div>
+        <div class="dica" id="dica-n"></div></div>
+      <label class="rot" id="rot-data">Data</label><input id="f-data" type="date" value="${hojeISO()}">
+      <label class="interr" id="bloco-pago"><span id="rot-pago">Já está pago</span><input type="checkbox" id="f-pago" checked></label>
       <div class="dica" id="dica-fatura"></div>
     </div>
-    <div id="bloco-rep"><label class="rot">Repete?</label><select id="f-rep"><option value="1">Só este mês</option><option value="3">Por 3 meses</option><option value="6">Por 6 meses</option><option value="12">Por 12 meses (conta fixa)</option><option value="24">Por 24 meses</option></select></div>
-    <label class="rot">Quem lançou</label><div class="chips" id="f-quem">${PESSOAS.map(p=>`<button type="button" class="chip ${p===f.quem?'on':''}" data-q="${p}">${p}</button>`).join('')}</div>
+
+    <div id="sec-emp" class="oculto">
+      <div class="chips" style="margin-top:12px" id="emp-sent"><button type="button" class="chip on" data-s="peguei">Peguei emprestado</button><button type="button" class="chip" data-s="emprestei">Emprestei para alguém</button></div>
+      <label class="rot" id="emp-rot-quem">Com quem você pegou? (banco, pessoa)</label><input id="emp-com" placeholder="Ex.: Banco, Seu João">
+      <label class="rot">Valor do empréstimo</label><input id="emp-valor" class="valor-grande" inputmode="decimal" placeholder="0,00">
+      <div class="duas"><div><label class="rot">Parcelas</label><input id="emp-n" type="number" min="1" max="120" value="12" inputmode="numeric"></div><div><label class="rot">Juros ao mês (%)</label><input id="emp-juros" inputmode="decimal" placeholder="0 = sem juros"></div></div>
+      <label class="rot">Valor de cada parcela</label><input id="emp-parc" inputmode="decimal" placeholder="calculado sozinho">
+      <div class="dica" id="emp-resumo"></div>
+      <div class="duas"><div><label class="rot">Data do empréstimo</label><input id="emp-data" type="date" value="${hojeISO()}"></div><div><label class="rot">1º vencimento</label><input id="emp-venc" type="date" value="${dataNoMes(addMes(mesDe(hojeISO()),1),parseInt(hojeISO().slice(8,10),10))}"></div></div>
+      <label class="interr"><span id="emp-rot-din">Lançar também o dinheiro que entrou</span><input type="checkbox" id="emp-din" checked></label>
+    </div>
+
+    <label class="rot">Quem lançou</label>
+    <div class="chips" id="f-quem"></div>
+    <div class="inline-novo oculto" id="novo-quem"><input id="nq-nome" placeholder="Nome da pessoa"><button type="button" class="btn peq" id="nq-ok">Adicionar</button></div>
     <div class="acoes"><button class="btn" id="f-salvar">Salvar</button></div>`);
-  f.vm='total';
   const $s=q=>$(q,s);
-  function atualizar(){
-    const ent=f.tipo==='entrada', cart=!!f.cartao;
-    $$('.tipo2 button',s).forEach(b=>{b.classList.toggle('on',b.dataset.t===f.tipo);});
-    $s('#bloco-forma').classList.toggle('oculto',ent);
-    $s('#bloco-cartao').classList.toggle('oculto',!cart||ent);
-    $s('#bloco-pago').classList.toggle('oculto',cart&&!ent);
-    $s('#bloco-rep').classList.toggle('oculto',cart&&!ent);
-    $s('#rot-pago').textContent=ent?'Já recebi':'Já está pago';
-    $s('#rot-data').textContent=cart&&!ent?'Data da compra':(ent?'Data em que entra':'Data (ou vencimento)');
-    if(cart&&!ent){const c=cs.find(x=>x.nome===f.cartao);const m0=mesFatura($s('#f-data').value||hojeISO(),c);$s('#dica-fatura').textContent='Primeira fatura: '+nomeMes(m0)+' (vence dia '+c.vence+')';}
+  const catPadrao=()=>$s('#f-cat').value;
+  function montarCats(sel){$s('#f-cat').innerHTML=cats().map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
+  function montarForma(){
+    $s('#f-forma').innerHTML=`<button type="button" class="chip ${f.cartao===''?'on':''}" data-c="">Pix / dinheiro / débito</button>`+cs.map(c=>`<button type="button" class="chip ${f.cartao===c.nome?'on':''}" data-c="${esc(c.nome)}">💳 ${esc(c.nome)}</button>`).join('')+`<button type="button" class="chip add" id="chip-novo-cartao">+ Novo cartão</button>`;
+    $$('#f-forma [data-c]',s).forEach(b=>b.onclick=()=>{f.cartao=b.dataset.c;montarForma();atualizar();});
+    $s('#chip-novo-cartao').onclick=()=>$s('#novo-cartao').classList.toggle('oculto');
   }
-  $$('.tipo2 button',s).forEach(b=>b.onclick=()=>{f.tipo=b.dataset.t;if(f.tipo==='entrada'){f.cartao='';$$('#f-forma .chip',s).forEach(c=>c.classList.toggle('on',c.dataset.c===''));$s('#f-cat').value=(cats().find(c=>c.nome==='Salário')||{}).nome||$s('#f-cat').value;}atualizar();});
-  $$('#f-forma .chip',s).forEach(b=>b.onclick=()=>{f.cartao=b.dataset.c;$$('#f-forma .chip',s).forEach(c=>c.classList.toggle('on',c===b));atualizar();});
-  $$('[data-vm]',s).forEach(b=>b.onclick=()=>{f.vm=b.dataset.vm;$$('[data-vm]',s).forEach(c=>c.classList.toggle('on',c===b));});
-  $$('#f-quem .chip',s).forEach(b=>b.onclick=()=>{f.quem=b.dataset.q;guardar('cdc3_quem',f.quem);$$('#f-quem .chip',s).forEach(c=>c.classList.toggle('on',c===b));});
+  function montarQuem(){
+    $s('#f-quem').innerHTML=pessoas().map(p=>`<button type="button" class="chip ${p===f.quem?'on':''}" data-q="${esc(p)}">${esc(p)}</button>`).join('')+`<button type="button" class="chip add" id="chip-novo-quem">+ Pessoa</button>`;
+    $$('#f-quem [data-q]',s).forEach(b=>b.onclick=()=>{f.quem=b.dataset.q;guardar('cdc3_quem',f.quem);montarQuem();});
+    $s('#chip-novo-quem').onclick=()=>$s('#novo-quem').classList.toggle('oculto');
+  }
+  function calcParcela(){
+    const V=lerValor($s('#emp-valor').value),n=Math.max(1,parseInt($s('#emp-n').value,10)||1);
+    let i=lerValor($s('#emp-juros').value);if(!isFinite(i)||i<0)i=0;i=i/100;
+    if(!(V>0)){$s('#emp-resumo').textContent='';return;}
+    if(!f.parcEditada){const p=i>0?V*i/(1-Math.pow(1+i,-n)):V/n;$s('#emp-parc').value=String((Math.round(p*100)/100).toFixed(2)).replace('.',',');}
+    const p=lerValor($s('#emp-parc').value)||0,tot=Math.round(p*n*100)/100;
+    $s('#emp-resumo').innerHTML=`${n}x de <b>${fmt(p)}</b> = total de <b>${fmt(tot)}</b>${tot>V?` (juros de ${fmt(tot-V)})`:''}`;
+  }
+  function atualizar(){
+    const emp=f.tipo==='emp',ent=f.tipo==='entrada',cart=!!f.cartao&&!ent;
+    $$('.tipo2 button',s).forEach(b=>b.classList.toggle('on',b.dataset.t===f.tipo));
+    $s('#sec-normal').classList.toggle('oculto',emp);
+    $s('#sec-emp').classList.toggle('oculto',!emp);
+    $s('#bloco-forma').classList.toggle('oculto',ent);
+    $s('#bloco-pago').classList.toggle('oculto',cart);
+    $s('#rot-pago').textContent=ent?'Já recebi':'Já está pago';
+    $s('#rot-data').textContent=cart?'Data da compra':(ent?'Data em que entra':'Data (ou vencimento)');
+    $$('#f-modo .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.m===f.modo));
+    const mostraN=f.modo!=='uma';
+    $s('#bloco-n').classList.toggle('oculto',!mostraN);
+    $s('#bloco-vm').classList.toggle('oculto',f.modo!=='parc');
+    $s('#rot-n').textContent=f.modo==='parc'?'Quantas parcelas?':'Por quantos meses?';
+    $s('#dica-n').textContent=f.modo==='rec'?'Cria o mesmo valor em cada mês (conta fixa, assinatura). Você pode editar uma parcela ou todas depois.':(f.vm==='total'?'O valor será dividido igualmente entre as parcelas.':'O valor digitado será cobrado em cada parcela.');
+    $s('#dica-fatura').textContent='';
+    if(cart){const c=cs.find(x=>x.nome===f.cartao);if(c){const m0=mesFatura($s('#f-data').value||hojeISO(),c);$s('#dica-fatura').textContent='Primeira fatura: '+nomeMes(m0)+' (vence dia '+c.vence+')';}}
+    if(emp){const peg=f.sent==='peguei';$s('#emp-rot-quem').textContent=peg?'Com quem você pegou? (banco, pessoa)':'Para quem você emprestou?';$s('#emp-rot-din').textContent=peg?'Lançar também o dinheiro que entrou':'Lançar também o dinheiro que saiu';$$('#emp-sent .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.s===f.sent));calcParcela();}
+  }
+  montarCats();montarForma();montarQuem();
+  $$('.tipo2 button',s).forEach(b=>b.onclick=()=>{f.tipo=b.dataset.t;if(f.tipo==='entrada'){f.cartao='';montarForma();const sal=cats().find(c=>c.nome==='Salário');if(sal)montarCats('Salário');}atualizar();});
+  $$('#f-modo .chip',s).forEach(b=>b.onclick=()=>{f.modo=b.dataset.m;if(f.modo==='rec')$s('#f-n').value=12;else if(f.modo==='parc')$s('#f-n').value=2;atualizar();});
+  $$('[data-vm]',s).forEach(b=>b.onclick=()=>{f.vm=b.dataset.vm;$$('[data-vm]',s).forEach(c=>c.classList.toggle('on',c===b));atualizar();});
+  $$('#emp-sent .chip',s).forEach(b=>b.onclick=()=>{f.sent=b.dataset.s;atualizar();});
+  ['#emp-valor','#emp-n','#emp-juros'].forEach(q=>$s(q).oninput=()=>{f.parcEditada=false;calcParcela();});
+  $s('#emp-parc').oninput=()=>{f.parcEditada=true;calcParcela();};
   $s('#f-data').onchange=()=>{const fut=$s('#f-data').value>hojeISO();if(f.tipo==='saida')$s('#f-pago').checked=!fut;atualizar();};
+  // adicionar na hora (+)
+  $s('#mais-cat').onclick=()=>{$s('#novo-cat').classList.toggle('oculto');try{$s('#nc-nome').focus();}catch(e){}};
+  $s('#nc-ok').onclick=()=>agir(async()=>{
+    const nome=$s('#nc-nome').value.trim();if(!nome){toast('Digite o nome da categoria.');return;}
+    if(!cats().some(c=>c.nome.toLowerCase()===nome.toLowerCase()))D.push(await db.criar({kind:'cat',nome,limite:0}));
+    const real=(cats().find(c=>c.nome.toLowerCase()===nome.toLowerCase())||{}).nome||nome;
+    montarCats(real);$s('#nc-nome').value='';$s('#novo-cat').classList.add('oculto');toast('Categoria adicionada.');
+  });
+  $s('#nk-ok').onclick=()=>agir(async()=>{
+    const nome=$s('#nk-nome').value.trim(),fe=parseInt($s('#nk-fecha').value,10),ve=parseInt($s('#nk-vence').value,10);
+    if(!nome||!(fe>=1&&fe<=28)||!(ve>=1&&ve<=28)){toast('Preencha o nome e os dias (1 a 28).');return;}
+    if(cartoes().some(c=>c.nome.toLowerCase()===nome.toLowerCase())){toast('Já existe um cartão com esse nome.');return;}
+    D.push(await db.criar({kind:'cartao',nome,fecha:fe,vence:ve,limite:0}));
+    cs=cartoes();f.cartao=nome;['#nk-nome','#nk-fecha','#nk-vence'].forEach(q=>$s(q).value='');$s('#novo-cartao').classList.add('oculto');montarForma();atualizar();toast('Cartão adicionado.');
+  });
+  $s('#nq-ok').onclick=()=>agir(async()=>{
+    const nome=$s('#nq-nome').value.trim();if(!nome){toast('Digite o nome.');return;}
+    if(!pessoas().some(p=>p.toLowerCase()===nome.toLowerCase()))D.push(await db.criar({kind:'pessoa',nome}));
+    f.quem=pessoas().find(p=>p.toLowerCase()===nome.toLowerCase());guardar('cdc3_quem',f.quem);$s('#nq-nome').value='';$s('#novo-quem').classList.add('oculto');montarQuem();toast('Pessoa adicionada.');
+  });
   atualizar();
   try{$s('#f-valor').focus();}catch(e){}
+
   $s('#f-salvar').onclick=()=>agir(async()=>{
-    const valor=lerValor($s('#f-valor').value);
-    if(!(valor>0)){toast('Digite o valor.');return;}
-    const data=$s('#f-data').value||hojeISO();
-    const cat=$s('#f-cat').value;
-    const desc=($s('#f-desc').value||'').trim()||cat;
-    const ent=f.tipo==='entrada';
-    const cart=!ent&&f.cartao?cs.find(x=>x.nome===f.cartao):null;
-    // aviso de repetido
-    const dup=movs().find(x=>x.desc.toLowerCase()===desc.toLowerCase()&&Math.abs(x.valor-valor)<0.005&&(x.compra||x.data)===data&&x.tipo===f.tipo);
-    if(dup&&!confirm('Já existe um lançamento igual ("'+desc+'", '+fmt(valor)+', mesmo dia). Lançar mesmo assim?'))return;
-    const lim=(cats().find(c=>c.nome===cat)||{}).limite||0;
-    const btn=$s('#f-salvar');btn.disabled=true;btn.textContent='Salvando…';
+    const btn=$s('#f-salvar');
     const grupo='g'+Date.now().toString(36);
     const lista=[];
-    if(cart){
-      const n=Math.max(1,Math.min(60,parseInt($s('#f-parc').value,10)||1));
-      const totC=f.vm==='total'?cent(valor):cent(valor)*n;
-      const base=Math.floor(totC/n);
-      const m0=mesFatura(data,cart);
-      for(let i=0;i<n;i++){
-        const v=(i===n-1?totC-base*(n-1):base)/100;
-        const mi=addMes(m0,i);
-        lista.push({kind:'mov',tipo:'saida',desc,valor:v,cat,quem:f.quem,cartao:cart.nome,compra:data,data:dataNoMes(mi,cart.vence),mes:mi,pago:false,dataPag:'',parcN:i+1,nParc:n,grupo});
-      }
+    if(f.tipo==='emp'){
+      const V=lerValor($s('#emp-valor').value),n=Math.max(1,Math.min(120,parseInt($s('#emp-n').value,10)||1));
+      const com=($s('#emp-com').value||'').trim();
+      const parc=lerValor($s('#emp-parc').value);
+      const d0=$s('#emp-data').value||hojeISO(),v1=$s('#emp-venc').value||dataNoMes(addMes(mesDe(d0),1),parseInt(d0.slice(8,10),10));
+      if(!(V>0)){toast('Digite o valor do empréstimo.');return;}
+      if(!(parc>0)){toast('Digite o valor da parcela (ou os juros).');return;}
+      if(!com){toast('Diga com quem foi o empréstimo.');return;}
+      const peg=f.sent==='peguei';
+      await garantirCat('Empréstimos');
+      const nome=peg?'Empréstimo — '+com:'Empréstimo a receber — '+com;
+      const base={kind:'mov',cat:'Empréstimos',quem:f.quem,cartao:'',compra:'',dataPag:'',origem:'emprestimo'};
+      if($s('#emp-din').checked)lista.push(Object.assign({},base,{tipo:peg?'entrada':'saida',desc:(peg?'Dinheiro do empréstimo — ':'Dinheiro emprestado — ')+com,valor:V,data:d0,mes:mesDe(d0),pago:true,dataPag:d0,parcN:1,nParc:1,grupo:''}));
+      const dia=parseInt(v1.slice(8,10),10),m1=mesDe(v1);
+      for(let i=0;i<n;i++){const mi=addMes(m1,i);lista.push(Object.assign({},base,{tipo:peg?'saida':'entrada',desc:nome,valor:parc,data:i===0?v1:dataNoMes(mi,dia),mes:mi,pago:false,parcN:i+1,nParc:n,grupo}));}
     }else{
-      const n=parseInt($s("#f-rep").value,10)||1;
-      const pago=$s('#f-pago').checked;
-      const m0=mesDe(data),dia=parseInt(data.slice(8,10),10);
-      for(let i=0;i<n;i++){
-        const mi=addMes(m0,i);
-        lista.push({kind:'mov',tipo:f.tipo,desc,valor,cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo});
+      const valor=lerValor($s('#f-valor').value);
+      if(!(valor>0)){toast('Digite o valor.');return;}
+      const data=$s('#f-data').value||hojeISO();
+      const cat=$s('#f-cat').value;
+      const desc=($s('#f-desc').value||'').trim()||cat;
+      const ent=f.tipo==='entrada';
+      const cart=!ent&&f.cartao?cs.find(x=>x.nome===f.cartao):null;
+      const n=f.modo==='uma'?1:Math.max(2,Math.min(60,parseInt($s('#f-n').value,10)||2));
+      const dup=movs().find(x=>x.desc.toLowerCase()===desc.toLowerCase()&&Math.abs(x.valor-valor)<0.005&&(x.compra||x.data)===data&&x.tipo===f.tipo);
+      if(dup&&!confirm('Já existe um lançamento igual ("'+desc+'", '+fmt(valor)+', mesmo dia). Lançar mesmo assim?'))return;
+      const totC=(f.modo==='parc'&&f.vm==='total')?cent(valor):cent(valor)*n;
+      const base=Math.floor(totC/n);
+      const val=i=>(f.modo==='parc'&&f.vm==='total')?((i===n-1?totC-base*(n-1):base)/100):valor;
+      if(cart){
+        const m0=mesFatura(data,cart);
+        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:'saida',desc,valor:val(i),cat,quem:f.quem,cartao:cart.nome,compra:data,data:dataNoMes(mi,cart.vence),mes:mi,pago:false,dataPag:'',parcN:i+1,nParc:n,grupo});}
+      }else{
+        const pago=$s('#f-pago').checked,m0=mesDe(data),dia=parseInt(data.slice(8,10),10);
+        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo});}
       }
     }
-    try{
-      for(const o of lista)D.push(await db.criar(o));
-    }catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
+    btn.disabled=true;btn.textContent='Salvando…';
+    try{for(const o of lista)D.push(await db.criar(o));}catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
     fecharSheet();
-    mes=lista[0].mes;
-    let msg='Lançado!';
-    if(!ent&&lim>0){const gasto=movs().filter(x=>x.mes===lista[0].mes&&x.tipo==='saida'&&(x.cat===cat)).reduce((s,x)=>s+x.valor,0);if(gasto>lim)msg='Lançado. Atenção: '+cat+' passou do limite do mês.';}
-    toast(msg);render();
+    mes=lista[lista.length>1&&lista[0].origem==='emprestimo'?0:0].mes;
+    toast(lista.length>1?lista.length+' lançamentos criados.':'Lançado!');
+    render();
   });
 }
 
@@ -663,7 +748,7 @@ function abrirEdicao(id){
     <label class="rot">Categoria</label><select id="e-cat">${cats().map(c=>`<option ${c.nome===x.cat?'selected':''}>${esc(c.nome)}</option>`).join('')}${cats().some(c=>c.nome===x.cat)?'':`<option selected>${esc(x.cat)}</option>`}</select>
     ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data (vencimento)</label><input id="e-data" type="date" value="${esc(x.data)}">${serie?'<div class="dica">Nas outras parcelas muda só o dia do mês.</div>':''}`}
     <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
-    <label class="rot">Quem</label><select id="e-quem">${PESSOAS.map(p=>`<option ${p===x.quem?'selected':''}>${p}</option>`).join('')}</select>
+    <label class="rot">Quem</label><select id="e-quem">${pessoas().map(p=>`<option ${p===x.quem?'selected':''}>${esc(p)}</option>`).join('')}${pessoas().includes(x.quem)?'':`<option selected>${esc(x.quem)}</option>`}</select>
     <div class="acoes">
       <button class="btn" id="e-salvar">Salvar</button>
       ${sai&&!x.pago?'<button class="btn sec" id="e-pagar">Pagar / lançar juros</button>':''}
@@ -955,6 +1040,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
