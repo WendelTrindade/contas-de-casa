@@ -74,6 +74,25 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 .pilula.ok{background:var(--verde-claro);color:var(--verde)}
 .pilula.falta{background:var(--amb-claro);color:var(--ambar)}
 .pilula.atraso{background:var(--verm-claro);color:var(--vermelho)}
+:root{--c-verm:#D64545;--c-amar:#D9A400;--c-azul:#3B7DD8;--c-verde:#2E8B57;--c-verm-bg:#FBE9E6;--c-amar-bg:#FFF4CC;--c-azul-bg:#E4EEFB;--c-verde-bg:#E3F3EA}
+@media (prefers-color-scheme:dark){:root{--c-verm:#F0776A;--c-amar:#EBC24A;--c-azul:#6BA3F0;--c-verde:#5FC28A;--c-verm-bg:#3A2220;--c-amar-bg:#3A3318;--c-azul-bg:#1C2B42;--c-verde-bg:#1F3A2C}}
+.pilula.c-verm{background:var(--c-verm-bg);color:var(--c-verm)}
+.pilula.c-amar{background:var(--c-amar-bg);color:#8A6A00}
+@media (prefers-color-scheme:dark){.pilula.c-amar{color:var(--c-amar)}}
+.pilula.c-azul{background:var(--c-azul-bg);color:var(--c-azul)}
+.pilula.c-verde{background:var(--c-verde-bg);color:var(--c-verde)}
+.linha.faixa{border-left:5px solid var(--linha);padding-left:10px;border-radius:2px}
+.linha.faixa.c-verm{border-left-color:var(--c-verm)}.linha.faixa.c-amar{border-left-color:var(--c-amar)}.linha.faixa.c-azul{border-left-color:var(--c-azul)}.linha.faixa.c-verde{border-left-color:var(--c-verde)}
+.linha.faixa.pg{opacity:.7}
+.pil-btn{flex:none}
+.dir{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.dir .val{font-size:16px}
+.leg-cores{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--suave);margin:0 0 12px}
+.leg-cores span{display:inline-flex;align-items:center;gap:5px}
+.leg-cores i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.escopo{display:grid;gap:8px;margin-top:6px}
+.escopo .chip{text-align:left;border-radius:12px}
+
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 18px;border-radius:14px;font-weight:700;background:var(--verde);color:#fff;width:100%}
 @media (prefers-color-scheme:dark){.btn{color:#0E1512}}
 .btn.sec{background:var(--verde-claro);color:var(--verde)}
@@ -183,7 +202,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.1.1';
+const VERSAO_APP = '3.2.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -308,6 +327,17 @@ function mesFatura(compraISO,c){
   const fechaMes=d>c.fecha?addMes(mesComp,1):mesComp;
   return c.vence>c.fecha?fechaMes:addMes(fechaMes,1);
 }
+function diasPara(iso){const [y,m,d]=iso.split('-').map(Number);const [hy,hm,hd]=hojeISO().split('-').map(Number);return Math.round((new Date(y,m-1,d)-new Date(hy,hm-1,hd))/86400000);}
+function situacao(x){
+  if(x.pago)return {cls:'pg',txt:x.tipo==='saida'?'Pago':'Recebido',pago:true};
+  if(x.tipo!=='saida')return {cls:'c-azul',txt:'A receber',pago:false};
+  const n=diasPara(x.data);
+  if(n<0)return {cls:'c-verm',txt:n===-1?'Venceu ontem':'Venceu há '+(-n)+' dias',n};
+  if(n===0)return {cls:'c-amar',txt:'Vence hoje',n};
+  if(n<=3)return {cls:'c-amar',txt:n===1?'Vence amanhã':'Vence em '+n+' dias',n};
+  if(n<=10)return {cls:'c-azul',txt:'Vence em '+n+' dias',n};
+  return {cls:'c-verde',txt:'Vence em '+n+' dias',n};
+}
 const atrasada=x=>x.kind==='mov'&&x.tipo==='saida'&&!x.pago&&x.data<hojeISO();
 
 
@@ -370,15 +400,12 @@ function render(){
 function topoMes(){
   return `<div class="topo"><button class="btn-ic" data-mes="-1" aria-label="Mês anterior">‹</button><div class="mes">${esc(nomeMes(mes).replace(/^./,c=>c.toUpperCase()))}</div><button class="btn-ic" data-mes="1" aria-label="Próximo mês">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button></div>`;
 }
-function linhaMov(x,opc){
-  opc=opc||{};
-  const sai=x.tipo==='saida';
-  let pil;
-  if(sai)pil=x.pago?'<span class="pilula ok">Pago</span>':atrasada(x)?'<span class="pilula atraso">Atrasada</span>':'<span class="pilula falta">Falta pagar</span>';
-  else pil=x.pago?'<span class="pilula ok">Recebido</span>':'<span class="pilula falta">A receber</span>';
+function linhaMov(x){
+  const sai=x.tipo==='saida',st=situacao(x);
+  const pil=st.pago?`<span class="pilula ok">${st.txt}</span>`:`<span class="pilula ${st.cls}">${st.txt}</span>`;
   const parc=x.nParc>1?` · ${x.parcN}/${x.nParc}`:'';
-  const sub=[x.cat,x.cartao?('💳 '+x.cartao):'',x.quem,dataCurta(x.data)].filter(Boolean).join(' · ');
-  return `<div class="linha" data-edit="${esc(x.id)}"><span class="bolinha ${sai?'s':'e'}"></span><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${esc(sub)}</div></div><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Mudar situação">${pil}</button></div>`;
+  const sub=[dataCurta(x.data),x.cat,x.cartao?('💳 '+x.cartao):'',x.quem].filter(Boolean).join(' · ');
+  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${esc(sub)}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div></div>`;
 }
 function telaResumo(){
   const r=resumoMes(mes);
@@ -393,7 +420,7 @@ function telaResumo(){
   if(atras.length)h+=`<button class="alertaFaixa" data-ir-atrasadas="1">⚠️ ${atras.length} conta${atras.length>1?'s':''} atrasada${atras.length>1?'s':''} (${fmt(totAtras)}) — toque para ver</button>`;
   h+=`<div class="card"><h2>Falta pagar neste mês</h2>`;
   if(!falta.length)h+=`<div class="vazio">${r.saiTot?'Tudo pago neste mês. 🎉':'Nada lançado ainda. Toque no + para começar.'}</div>`;
-  else h+=falta.slice(0,8).map(x=>`<div class="linha" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}</div><div class="sub">${x.data<hojeISO()?'<span class="verm">venceu dia ':'vence dia '}${dataCurta(x.data)}${x.data<hojeISO()?'</span>':''}${x.cartao?' · 💳 '+esc(x.cartao):''}</div></div><div class="val">${fmt(x.valor)}</div><button class="btn peq" data-pagar="${esc(x.id)}">Pagar</button></div>`).join('')+(falta.length>8?`<div class="dica" style="text-align:center">e mais ${falta.length-8} em Lançamentos</div>`:'');
+  else h+=falta.slice(0,8).map(x=>{const st=situacao(x);return `<div class="linha faixa ${st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}</div><div class="sub"><span class="pilula ${st.cls}" style="padding:2px 8px;font-size:11.5px">${st.txt}</span> dia ${dataCurta(x.data)}${x.cartao?' · 💳 '+esc(x.cartao):''}</div></div><div class="val">${fmt(x.valor)}</div><button class="btn peq" data-pagar="${esc(x.id)}">Pagar</button></div>`;}).join('')+(falta.length>8?`<div class="dica" style="text-align:center">e mais ${falta.length-8} em Lançamentos</div>`:'');
   h+=`</div>`;
   // categorias
   const porCat={};
@@ -429,13 +456,14 @@ function listaFiltrada(){
     else if(filtroLista==='falta')l=l.filter(x=>x.tipo==='saida'&&!x.pago);
   }
   if(busca){const b=busca.toLowerCase();l=l.filter(x=>(x.desc+' '+(x.cat||'')+' '+(x.quem||'')+' '+(x.cartao||'')).toLowerCase().includes(b));}
-  return l.sort((a,b)=>b.data.localeCompare(a.data)||String(b.id).localeCompare(String(a.id)));
+  return l.sort((a,b)=>a.data.localeCompare(b.data)||a.desc.localeCompare(b.desc));
 }
 function telaLista(){
   const fl=[['todos','Todos'],['saidas','Saídas'],['entradas','Entradas'],['falta','Falta pagar'],['atrasadas','Atrasadas']];
   const l=listaFiltrada();
   let h=topoMes();
   h+=`<div class="chips rolar">${fl.map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
+  h+=`<div class="leg-cores"><span><i style="background:var(--c-verm)"></i>Vencida</span><span><i style="background:var(--c-amar)"></i>Até 3 dias</span><span><i style="background:var(--c-azul)"></i>4 a 10 dias</span><span><i style="background:var(--c-verde)"></i>Mais de 10 dias</span></div>`;
   h+=`<input id="in-busca" type="search" placeholder="Buscar (nome, categoria, pessoa)" value="${esc(busca)}" style="margin-bottom:12px">`;
   h+=`<div class="card">`;
   if(!l.length)h+=`<div class="vazio">Nenhum lançamento aqui.</div>`;
@@ -618,62 +646,117 @@ function novoLancamento(){
 }
 
 /* ---------- editar ---------- */
+function garantirCat(nome){
+  return (async()=>{if(!cats().some(c=>c.nome===nome))D.push(await db.criar({kind:'cat',nome,limite:0}));})();
+}
 function abrirEdicao(id){
   const x=D.find(d=>d.id===id);if(!x)return;
   const sai=x.tipo==='saida', cart=!!x.cartao;
+  const grupo=x.grupo?D.filter(d=>d.kind==='mov'&&d.grupo===x.grupo):[x];
+  const serie=grupo.length>1;
+  const nProx=grupo.filter(d=>d.mes>=x.mes).length;
+  let escopo='esta';
   const s=sheet(sai?'Editar saída':'Editar entrada',`
+    ${serie?`<div class="dica" style="margin:6px 0 0">${cart?'Compra parcelada':'Lançamento que se repete'}: esta é a ${x.parcN}ª de ${x.nParc}.</div><label class="rot">As mudanças valem para…</label><div class="escopo" id="e-escopo"><button type="button" class="chip on" data-esc="esta">Só esta parcela (${x.parcN}/${x.nParc})</button>${nProx>1?`<button type="button" class="chip" data-esc="proximas">Esta e as próximas (${nProx})</button>`:''}<button type="button" class="chip" data-esc="todas">Todas da série (${grupo.length})</button></div>`:''}
     <label class="rot">Valor</label><input id="e-valor" class="valor-grande" inputmode="decimal" value="${String(x.valor.toFixed(2)).replace('.',',')}">
     <label class="rot">O que foi?</label><input id="e-desc" value="${esc(x.desc)}">
     <label class="rot">Categoria</label><select id="e-cat">${cats().map(c=>`<option ${c.nome===x.cat?'selected':''}>${esc(c.nome)}</option>`).join('')}${cats().some(c=>c.nome===x.cat)?'':`<option selected>${esc(x.cat)}</option>`}</select>
-    ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)}${x.nParc>1?' · parcela '+x.parcN+' de '+x.nParc:''} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data</label><input id="e-data" type="date" value="${esc(x.data)}">`}
-    <label class="interr"><span>${sai?'Já está pago':'Já recebi'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
+    ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data (vencimento)</label><input id="e-data" type="date" value="${esc(x.data)}">${serie?'<div class="dica">Nas outras parcelas muda só o dia do mês.</div>':''}`}
+    <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
     <label class="rot">Quem</label><select id="e-quem">${PESSOAS.map(p=>`<option ${p===x.quem?'selected':''}>${p}</option>`).join('')}</select>
-    ${x.nParc>1&&!cart?`<div class="dica">Faz parte de uma série de ${x.nParc} meses (${x.parcN}ª).</div>`:''}
     <div class="acoes">
       <button class="btn" id="e-salvar">Salvar</button>
-      ${sai&&!x.pago&&!cart&&x.valor>0.01?'<button class="btn sec" id="e-parte">Paguei só uma parte</button>':''}
-      <button class="btn perigo" id="e-excluir">Excluir</button>
-      ${x.grupo&&D.some(d=>d.grupo===x.grupo&&d.id!==x.id&&d.mes>x.mes)?'<button class="btn perigo" id="e-excluir-prox">Excluir este e os próximos</button>':''}
+      ${sai&&!x.pago?'<button class="btn sec" id="e-pagar">Pagar / lançar juros</button>':''}
+      <button class="btn perigo" id="e-excluir">Excluir só esta</button>
+      ${serie&&nProx>1?'<button class="btn perigo" id="e-excluir-prox">Excluir esta e as próximas</button>':''}
+      ${serie?'<button class="btn perigo" id="e-excluir-todas">Excluir toda a série</button>':''}
     </div>`);
   const $s=q=>$(q,s);
+  $$('#e-escopo .chip',s).forEach(c=>c.onclick=()=>{escopo=c.dataset.esc;$$('#e-escopo .chip',s).forEach(o=>o.classList.toggle('on',o===c));});
   $s('#e-salvar').onclick=()=>agir(async()=>{
     const v=lerValor($s('#e-valor').value);if(!(v>0)){toast('Valor inválido.');return;}
-    const n=Object.assign({},x,{valor:v,desc:($s('#e-desc').value||'').trim()||x.cat,cat:$s('#e-cat').value,quem:$s('#e-quem').value});
+    const desc=($s('#e-desc').value||'').trim()||x.cat,cat=$s('#e-cat').value,quem=$s('#e-quem').value;
+    const novaData=cart?null:($s('#e-data').value||x.data);
     const pg=$s('#e-pago').checked;
-    if(pg!==!!x.pago){n.pago=pg;n.dataPag=pg?hojeISO():'';}
-    if(!cart){n.data=$s('#e-data').value||x.data;n.mes=mesDe(n.data);}
-    await db.atualizar(n);Object.assign(x,n);fecharSheet();render();toast('Salvo.');
+    let alvos=[x];
+    if(serie&&escopo==='proximas')alvos=grupo.filter(d=>d.mes>=x.mes);
+    if(serie&&escopo==='todas')alvos=grupo.slice();
+    if(alvos.length>1&&!confirm('Aplicar a mudança em '+alvos.length+' lançamentos?'))return;
+    for(const a of alvos){
+      const n=Object.assign({},a,{valor:v,desc,cat,quem});
+      if(a.id===x.id){
+        if(pg!==!!x.pago){n.pago=pg;n.dataPag=pg?hojeISO():'';}
+        if(!cart){n.data=novaData;n.mes=mesDe(novaData);}
+      }else if(!cart){
+        n.data=dataNoMes(a.mes,parseInt(novaData.slice(8,10),10));
+      }
+      await db.atualizar(n);Object.assign(a,n);
+    }
+    fecharSheet();render();toast(alvos.length>1?alvos.length+' lançamentos atualizados.':'Salvo.');
   });
-  const pt=$s('#e-parte');if(pt)pt.onclick=()=>pagarParte(x);
-  $s('#e-excluir').onclick=()=>{if(!confirm('Excluir "'+x.desc+'"?'))return;agir(async()=>{await db.excluir(x.id);D=D.filter(d=>d.id!==x.id);fecharSheet();render();},'Excluído.');};
-  const ep=$s('#e-excluir-prox');if(ep)ep.onclick=()=>{
-    const alvo=D.filter(d=>d.grupo===x.grupo&&d.mes>=x.mes);
-    if(!confirm('Excluir '+alvo.length+' lançamentos (este e os próximos)?'))return;
-    agir(async()=>{for(const a of alvo)await db.excluir(a.id);const ids=new Set(alvo.map(a=>a.id));D=D.filter(d=>!ids.has(d.id));fecharSheet();render();},'Excluídos.');};
+  const pg2=$s('#e-pagar');if(pg2)pg2.onclick=()=>abrirPagamento(x);
+  const apagar=(alvo,msg)=>{if(!confirm(msg))return;agir(async()=>{for(const a of alvo)await db.excluir(a.id);const ids=new Set(alvo.map(a=>a.id));D=D.filter(d=>!ids.has(d.id));fecharSheet();render();},alvo.length>1?alvo.length+' lançamentos excluídos.':'Excluído.');};
+  $s('#e-excluir').onclick=()=>apagar([x],'Excluir só "'+x.desc+'" deste mês?');
+  const ep=$s('#e-excluir-prox');if(ep)ep.onclick=()=>apagar(grupo.filter(d=>d.mes>=x.mes),'Excluir esta e as próximas ('+nProx+' lançamentos)?');
+  const et=$s('#e-excluir-todas');if(et)et.onclick=()=>apagar(grupo.slice(),'Excluir a série inteira ('+grupo.length+' lançamentos, inclusive os já pagos)?');
 }
-function pagarParte(x){
-  const s=sheet('Pagamento parcial',`<div class="dica">"${esc(x.desc)}" — falta pagar ${fmt(x.valor)}</div><label class="rot">Quanto você pagou agora?</label><input id="p-valor" class="valor-grande" inputmode="decimal" placeholder="0,00"><div class="acoes"><button class="btn" id="p-ok">Registrar pagamento</button></div>`);
-  try{$('#p-valor',s).focus();}catch(e){}
+function abrirPagamento(x){
+  const cart=!!x.cartao;
+  const s=sheet('Pagar',`<div class="dica" style="margin:4px 0 0"><b>${esc(x.desc)}</b>${x.nParc>1?' · '+x.parcN+'/'+x.nParc:''} — vence dia ${dataCurta(x.data)} · valor ${fmt(x.valor)}</div>
+    <label class="rot">Valor que está pagando da conta</label><input id="p-valor" class="valor-grande" inputmode="decimal" value="${String(x.valor.toFixed(2)).replace('.',',')}" ${cart?'readonly':''}>
+    <div class="dica">${cart?'Compra no cartão: pague a fatura inteira na aba Cartões, ou esta parcela inteira aqui.':'Se pagar menos que o valor, o que sobrar continua como "falta pagar" (pagamento parcial).'}</div>
+    <label class="rot">Juros / multa (se houver)</label><input id="p-juros" inputmode="decimal" placeholder="0,00">
+    <div class="dica">O juros é lançado à parte, como uma despesa "Juros e multas", e não muda o valor da conta.</div>
+    <label class="rot">Data do pagamento</label><input id="p-data" type="date" value="${hojeISO()}">
+    <div class="card" style="margin-top:14px;text-align:center"><div class="dica">Total que sai do seu bolso</div><div id="p-total" style="font-size:22px;font-weight:800"></div></div>
+    <div class="acoes"><button class="btn" id="p-ok">Confirmar pagamento</button></div>`);
+  const tot=()=>{const v=lerValor($('#p-valor',s).value)||0,j=lerValor($('#p-juros',s).value)||0;$('#p-total',s).textContent=fmt(v+j);};
+  $('#p-valor',s).oninput=tot;$('#p-juros',s).oninput=tot;tot();
   $('#p-ok',s).onclick=()=>agir(async()=>{
     const v=lerValor($('#p-valor',s).value);
-    if(!(v>0)||v>=x.valor){toast(v>=x.valor?'Para pagar tudo, use "Pagar".':'Digite um valor menor que '+fmt(x.valor)+'.');return;}
-    const parte=await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:hojeISO(),mes:x.mes,pago:true,dataPag:hojeISO(),parcN:1,nParc:1,grupo:''});
-    D.push(parte);
-    const n=Object.assign({},x,{valor:Math.round((x.valor-v)*100)/100});
-    await db.atualizar(n);Object.assign(x,n);fecharSheet();render();
-  },'Pagamento parcial registrado.');
+    let j=lerValor($('#p-juros',s).value);if(!isFinite(j))j=0;
+    const dp=$('#p-data',s).value||hojeISO();
+    if(!(v>0)){toast('Digite o valor pago.');return;}
+    if(v>x.valor+0.004){toast('O valor passou da conta. O que passou é juros: use o campo de juros.');return;}
+    if(j<0){toast('Juros inválido.');return;}
+    const btn=$('#p-ok',s);btn.disabled=true;
+    try{
+      if(v<x.valor-0.004){
+        D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));
+        const n=Object.assign({},x,{valor:Math.round((x.valor-v)*100)/100});await db.atualizar(n);Object.assign(x,n);
+      }else{
+        const n=Object.assign({},x,{pago:true,dataPag:dp});await db.atualizar(n);Object.assign(x,n);
+      }
+      if(j>0){
+        await garantirCat('Juros e multas');
+        D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — '+x.desc,valor:j,cat:'Juros e multas',quem:x.quem,cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));
+      }
+    }catch(e){btn.disabled=false;throw e;}
+    fecharSheet();render();
+  },'Pagamento registrado.');
 }
 function alternarPago(id,forcar){
   const x=D.find(d=>d.id===id);if(!x)return;
-  const pg=forcar===true?true:!x.pago;
-  agir(async()=>{const n=Object.assign({},x,{pago:pg,dataPag:pg?hojeISO():''});await db.atualizar(n);Object.assign(x,n);render();},pg?(x.tipo==='saida'?'Marcado como pago.':'Marcado como recebido.'):'Voltou para pendente.');
+  if(x.tipo==='saida'&&!x.pago){abrirPagamento(x);return;}
+  const pg=x.tipo==='saida'?false:(forcar===true?true:!x.pago);
+  if(x.pago&&x.tipo==='saida'&&!confirm('Voltar "'+x.desc+'" para "falta pagar"?'))return;
+  agir(async()=>{const n=Object.assign({},x,{pago:pg,dataPag:pg?hojeISO():''});await db.atualizar(n);Object.assign(x,n);render();},pg?'Marcado como recebido.':'Voltou para pendente.');
 }
 function pagarFatura(cid){
   const c=D.find(d=>d.id===cid);if(!c)return;
   const itens=movs().filter(x=>x.cartao===c.nome&&x.mes===mes&&!x.pago);
   const tot=itens.reduce((s,x)=>s+x.valor,0);
-  if(!confirm('Marcar a fatura de '+nomeMes(mes)+' do '+c.nome+' como paga ('+fmt(tot)+')?'))return;
-  agir(async()=>{for(const x of itens){const n=Object.assign({},x,{pago:true,dataPag:hojeISO()});await db.atualizar(n);Object.assign(x,n);}render();},'Fatura paga.');
+  const s=sheet('Pagar fatura',`<div class="dica" style="margin:4px 0 0"><b>${esc(c.nome)}</b> — fatura de ${esc(nomeMes(mes))}: ${fmt(tot)}</div>
+    <label class="rot">Juros / multa / encargos (se houver)</label><input id="f-juros" inputmode="decimal" placeholder="0,00">
+    <label class="rot">Data do pagamento</label><input id="f-dpag" type="date" value="${hojeISO()}">
+    <div class="acoes"><button class="btn" id="f-ok">Confirmar pagamento da fatura</button></div>`);
+  $('#f-ok',s).onclick=()=>agir(async()=>{
+    let j=lerValor($('#f-juros',s).value);if(!isFinite(j)||j<0)j=0;
+    const dp=$('#f-dpag',s).value||hojeISO();
+    for(const x of itens){const n=Object.assign({},x,{pago:true,dataPag:dp});await db.atualizar(n);Object.assign(x,n);}
+    if(j>0){await garantirCat('Juros e multas');D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — fatura '+c.nome,valor:j,cat:'Juros e multas',quem:PESSOAS[0],cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));}
+    fecharSheet();render();
+  },'Fatura paga.');
 }
 
 /* ---------- cartões, categorias, metas ---------- */
@@ -872,6 +955,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
