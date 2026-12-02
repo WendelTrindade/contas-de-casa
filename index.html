@@ -159,8 +159,8 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 .chips.rolar .chip{flex:none}
 
 /* NAV */
-.baixo{position:fixed;left:0;right:0;bottom:0;background:var(--cartao);border-top:1px solid var(--linha);display:grid;grid-template-columns:1fr 1fr 76px 1fr 1fr;align-items:end;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:20}
-.baixo button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:12px;font-weight:600;color:var(--suave);min-height:52px}
+.baixo{position:fixed;left:0;right:0;bottom:0;background:var(--cartao);border-top:1px solid var(--linha);display:grid;grid-template-columns:1fr 1fr 1fr 76px 1fr 1fr;align-items:end;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:20}
+.baixo button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;font-weight:600;color:var(--suave);min-height:52px}
 .baixo button span.i{font-size:22px;line-height:1}
 .baixo button.on{color:var(--verde)}
 .baixo .mais-btn{position:relative;top:-16px;width:60px;height:60px;border-radius:50%;background:var(--verde);color:#fff;font-size:34px;line-height:1;margin:0 auto;box-shadow:0 6px 16px rgba(14,107,87,.4);display:flex;align-items:center;justify-content:center;min-height:0;padding:0}
@@ -267,6 +267,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
     <h1>Contas de Casa</h1>
     <button class="item" data-aba="resumo"><span>🏠</span> Resumo</button>
     <button class="item" data-aba="lista"><span>📋</span> Lançamentos</button>
+    <button class="item" data-aba="calendario"><span>📅</span> Calendário</button>
     <button class="item" data-aba="cartoes"><span>💳</span> Cartões</button>
     <button class="item" data-aba="mais"><span>⚙️</span> Mais</button>
     <button class="btn novo" data-novo="1">+ Novo lançamento</button>
@@ -276,6 +277,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
   <nav class="baixo">
     <button data-aba="resumo"><span class="i">🏠</span>Resumo</button>
     <button data-aba="lista"><span class="i">📋</span>Lançamentos</button>
+    <button data-aba="calendario"><span class="i">📅</span>Calendário</button>
     <button class="mais-btn" data-novo="1" aria-label="Novo lançamento">+</button>
     <button data-aba="cartoes"><span class="i">💳</span>Cartões</button>
     <button data-aba="mais"><span class="i">⚙️</span>Mais</button>
@@ -285,7 +287,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.14.0';
+const VERSAO_APP = '3.15.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -494,6 +496,7 @@ function render(){
   const c=$('#conteudo');
   if(aba==='resumo')c.innerHTML=telaResumo();
   else if(aba==='lista')c.innerHTML=telaLista();
+  else if(aba==='calendario')c.innerHTML=barraVisao()+telaCalendario();
   else if(aba==='cartoes')c.innerHTML=telaCartoes();
   else c.innerHTML=telaMais();
   ligarTela();
@@ -892,12 +895,12 @@ function abrirPeriodo(modo,data){
   $$('[data-edit]',s).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
 }
 function barraVisao(){
-  return `<div class="barra-visao"><div class="seg"><button class="${visaoLista==='lista'?'on':''}" data-visao="lista">📋 Lista</button><button class="${visaoLista==='cal'?'on':''}" data-visao="cal">📅 Calendário</button></div><button class="btn sec peq" data-relatorio="1">📄 PDF</button></div>`;
+  return `<div class="barra-visao" style="justify-content:flex-end"><button class="btn sec peq" data-relatorio="1">📄 PDF</button></div>`;
 }
 
 function telaLista(){
   const fl=[['todos','Todos'],['saidas','Saídas'],['entradas','Entradas'],['falta','Falta pagar'],['atrasadas','Atrasadas']];
-  if(visaoLista==='cal')return barraVisao()+telaCalendario();
+  
   const l=listaFiltrada();
   let h=barraVisao()+topoMes();
   h+=`<div class="chips rolar">${fl.map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
@@ -1845,6 +1848,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
