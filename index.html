@@ -280,7 +280,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.9.0';
+const VERSAO_APP = '3.10.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -293,6 +293,20 @@ const $$ = (s,r)=>Array.from((r||document).querySelectorAll(s));
 const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function guardar(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function ler(k){try{return localStorage.getItem(k)}catch(e){return null}}
+/* ---------- tema claro / escuro / automático ---------- */
+const REGRAS_ESCURO=[];
+(function(){for(const sh of document.styleSheets){let rs;try{rs=sh.cssRules;}catch(e){continue;}
+  for(const r of rs){if(r.type===CSSRule.MEDIA_RULE&&/prefers-color-scheme\s*:\s*dark/.test(r.media.mediaText))REGRAS_ESCURO.push({r,orig:r.media.mediaText});}}})();
+function temaAtual(){const t=ler('cdc3_tema');return t==='claro'||t==='escuro'?t:'auto';}
+function aplicarTema(){
+  const t=temaAtual();
+  REGRAS_ESCURO.forEach(o=>{try{o.r.media.mediaText=t==='escuro'?'all':t==='claro'?'not all':o.orig;}catch(e){}});
+  document.documentElement.style.colorScheme=t==='escuro'?'dark':t==='claro'?'light':'light dark';
+  const escuro=t==='escuro'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',escuro?'#0F1613':'#0E6B57');
+}
+aplicarTema();
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',aplicarTema);}catch(e){}
 
 /* ---------- datas e dinheiro ---------- */
 const p2=n=>String(n).padStart(2,'0');
@@ -1002,6 +1016,7 @@ function telaMais(){
     <button class="item" data-mais="dados"><span class="ic">💾</span><span class="tx"><b>Cópia de segurança e exemplo</b><span>Baixar, restaurar ou carregar dados fictícios</span></span><span class="seta">›</span></button>
     <button class="item" id="btn-olho"><span class="ic">${ocultar?'🙈':'👁️'}</span><span class="tx"><b>Esconder valores</b><span>${ocultar?'Valores escondidos — toque para mostrar':'Útil para usar em público'}</span></span></button>
   </div>`;
+  h+=`<div class="card"><h2>Aparência</h2><div class="seg" id="seg-tema">${[['auto','🌓 Automático'],['claro','☀️ Claro'],['escuro','🌙 Escuro']].map(t=>`<button class="${temaAtual()===t[0]?'on':''}" data-tema="${t[0]}">${t[1]}</button>`).join('')}</div><div class="dica">Automático segue o modo do seu celular ou computador.</div></div>`;
   h+=`<div class="card"><h2>Conta</h2><div class="acoes" style="margin-top:0"><button class="btn sec" id="btn-sair">Sair</button></div><div class="dica" style="text-align:center;margin-top:12px">Contas de Casa versão ${VERSAO_APP}${TESTE?' (teste)':''}</div></div>`;
   h+=`<div class="card zona-perigo"><h2>Zona de perigo</h2><div class="dica" style="margin:0 0 10px">Apaga todos os lançamentos, cartões e metas deste sistema. Não tem como desfazer — baixe uma cópia antes.</div><button class="btn perigo" id="btn-limpar">Apagar todos os lançamentos</button></div>`;
   return h;
@@ -1020,6 +1035,7 @@ function ligarTela(){
   $$('[data-cal-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calDia;render();});
   $$('[data-cal-abrir-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calAbrirDia;calModo='dia';render();});
   $$('[data-cal-ir]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calIr+'-01';mes=b.dataset.calIr;calModo='mes';render();});
+  $$('[data-tema]',c).forEach(b=>b.onclick=()=>{guardar('cdc3_tema',b.dataset.tema);aplicarTema();render();});
   const vm=$('#btn-voltar-mais');if(vm)vm.onclick=()=>{maisSub=null;render();};
   $$('[data-ir-cartao]',c).forEach(e=>e.onclick=()=>{aba='cartoes';cartaoAberto=e.dataset.irCartao;render();});
   const ob=$('#btn-olho');if(ob)ob.onclick=()=>{ocultar=!ocultar;guardar('cdc3_ocultar',ocultar?'1':'0');render();};
@@ -1632,6 +1648,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
