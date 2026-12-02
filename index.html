@@ -183,7 +183,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.1.0';
+const VERSAO_APP = '3.1.1';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -387,6 +387,7 @@ function telaResumo(){
   const totAtras=atras.reduce((s,x)=>s+x.valor,0);
   const falta=todas.filter(x=>x.mes===mes&&x.tipo==='saida'&&!x.pago).sort((a,b)=>a.data.localeCompare(b.data));
   let h=topoMes();
+  if(!todas.length)h+=`<div class="card" style="text-align:center"><b>Ainda não há lançamentos</b><div class="dica" style="margin:6px 0 12px">Toque no + para lançar, ou veja o sistema funcionando com dados fictícios.</div><button class="btn sec" id="btn-exemplo-vazio">Carregar dados de exemplo</button></div>`;
   h+=`<div class="card hero"><small>Sobra prevista do mês</small><div class="grande ${r.sobra<0?'neg':''}">${fmt(r.sobra)}</div><div class="conta">Entradas ${fmt(r.entTot)} − Saídas ${fmt(r.saiTot)}</div></div>`;
   h+=`<div class="trio"><div class="mini"><small>Já entrou</small><b class="verde">${fmt(r.entRec)}</b><span>de ${fmt(r.entTot)}</span></div><div class="mini"><small>Já pagou</small><b>${fmt(r.saiPago)}</b><span>de ${fmt(r.saiTot)}</span></div><div class="mini ${r.falta>0?'alerta':''}"><small>Falta pagar</small><b>${fmt(r.falta)}</b><span>${r.nFalta} conta${r.nFalta===1?'':'s'}</span></div></div>`;
   if(atras.length)h+=`<button class="alertaFaixa" data-ir-atrasadas="1">⚠️ ${atras.length} conta${atras.length>1?'s':''} atrasada${atras.length>1?'s':''} (${fmt(totAtras)}) — toque para ver</button>`;
@@ -507,6 +508,7 @@ function ligarTela(){
   const ex=$('#btn-exportar');if(ex)ex.onclick=exportar;
   const im=$('#btn-importar');if(im)im.onclick=()=>$('#arq-importar').click();
   const ai=$('#arq-importar');if(ai)ai.onchange=()=>importar(ai.files[0]);
+  const bv=$('#btn-exemplo-vazio');if(bv)bv.onclick=()=>agir(carregarExemplo);
   const be=$('#btn-exemplo');if(be)be.onclick=()=>agir(carregarExemplo);
   const br=$('#btn-rem-exemplo');if(br)br.onclick=removerExemplo;
   const sa=$('#btn-sair');if(sa)sa.onclick=sair;
@@ -819,7 +821,7 @@ async function limparTudo(){
   if(!confirm('Apagar TODOS os lançamentos, cartões e metas? Antes eu baixo uma cópia de segurança.'))return;
   if(!confirm('Tem certeza? Isso não pode ser desfeito.'))return;
   exportar();
-  await agir(async()=>{for(const x of D)await db.excluir(x.id);D=[];await garantirCategorias();render();},'Tudo apagado.');
+  await agir(async()=>{const apagar=D.filter(x=>x.kind!=='config');for(const x of apagar)await db.excluir(x.id);D=D.filter(x=>x.kind==='config');await garantirCategorias();render();},'Tudo apagado.');
 }
 function sair(){try{localStorage.removeItem('cdc_refresh');}catch(e){}idToken=null;location.reload();}
 
@@ -828,7 +830,9 @@ async function iniciarApp(){
   $('#tela-login').style.display='none';$('#app').style.display='block';$('#carregando').style.display='flex';
   try{await recarregar();await garantirCategorias();}catch(e){toast(e.message);}
   $('#carregando').style.display='none';
-  if(TESTE&&!movs().length&&ler('cdc3_semeado')!=='1'){guardar('cdc3_semeado','1');try{await carregarExemplo();}catch(e){}}
+  if(!movs().length&&!D.some(x=>x.kind==='config')){
+    try{D.push(await db.criar({kind:'config',semeado:true}));await carregarExemplo();}catch(e){toast(e.message);}
+  }
   render();
 }
 $$('[data-aba]').forEach(b=>b.addEventListener('click',()=>{aba=b.dataset.aba;if(aba==='lista'&&filtroLista==='atrasadas')filtroLista='todos';render();}));
@@ -868,6 +872,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
