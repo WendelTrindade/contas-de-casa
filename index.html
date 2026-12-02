@@ -129,6 +129,15 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 #toast.mostrar{opacity:1}
 #faixa-atu{position:fixed;top:0;left:0;right:0;background:var(--ambar);color:#fff;text-align:center;padding:12px;font-weight:700;z-index:90;display:none;width:100%}
 #carregando{position:fixed;inset:0;background:var(--fundo);z-index:80;display:none;align-items:center;justify-content:center;color:var(--suave);font-weight:600}
+.graf{width:100%;height:auto;display:block;max-width:520px;margin:0 auto}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px}
+.legenda span{display:inline-flex;align-items:center;gap:6px}
+.legenda i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.rosca-box{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center}
+@media (max-width:420px){.rosca-box{grid-template-columns:120px 1fr}}
+.rosca-leg .l{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.rosca-leg .l b{margin-left:auto;white-space:nowrap}
+.gtxt{fill:var(--suave);font-size:10px;font-family:inherit}
 @media print{.baixo,.lateral,.btn-ic{display:none!important}}
 </style>
 </head>
@@ -174,7 +183,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.0.0';
+const VERSAO_APP = '3.1.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -301,6 +310,52 @@ function mesFatura(compraISO,c){
 }
 const atrasada=x=>x.kind==='mov'&&x.tipo==='saida'&&!x.pago&&x.data<hojeISO();
 
+
+/* ---------- gráficos (SVG simples, sem biblioteca) ---------- */
+const CORES=['#2E6B58','#D9822B','#4A7FB5','#C0392B','#8E6BBF','#C9A227','#3FA7A0','#B5547A'];
+const mil=v=>{if(ocultar)return '';const a=Math.abs(v);const s=a>=1000?(a/1000).toFixed(a>=10000?0:1).replace('.',',')+' mil':String(Math.round(a));return (v<0?'−':'')+s;};
+const mesCurto=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('pt-BR',{month:'short'}).replace('.','');};
+function svgBarras(){
+  const ms=[];for(let i=-5;i<=0;i++)ms.push(addMes(mes,i));
+  const dados=ms.map(m=>{const r=resumoMes(m);return {m,e:r.entTot,s:r.saiTot};});
+  const max=Math.max(1,...dados.map(d=>Math.max(d.e,d.s)));
+  const W=340,H=190,base=150,alt=118,gw=W/6;
+  let g='';
+  dados.forEach((d,i)=>{
+    const x=i*gw+gw/2, he=d.e/max*alt, hs=d.s/max*alt, atual=d.m===mes;
+    g+=`<rect x="${x-19}" y="${base-he}" width="17" height="${he}" rx="3" fill="#2E6B58"/>`;
+    g+=`<rect x="${x+2}" y="${base-hs}" width="17" height="${hs}" rx="3" fill="#C0392B"/>`;
+    g+=`<text class="gtxt" x="${x}" y="${base+14}" text-anchor="middle" style="${atual?'font-weight:700;fill:var(--texto)':''}">${esc(mesCurto(d.m))}</text>`;
+    const so=d.e-d.s;
+    if(!ocultar&&(d.e||d.s))g+=`<text x="${x}" y="${base+28}" text-anchor="middle" font-size="9" font-weight="700" fill="${so<0?'#C0392B':'#2E6B58'}">${so<0?'':'+'}${mil(so)}</text>`;
+  });
+  return `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Entradas e saídas dos últimos 6 meses"><line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="var(--linha)"/>${g}</svg><div class="legenda"><span><i style="background:#2E6B58"></i>Entradas</span><span><i style="background:#C0392B"></i>Saídas</span><span class="dica" style="margin:0">Número embaixo = sobra do mês</span></div>`;
+}
+function svgRosca(porCat,nomes,total){
+  const top=nomes.slice(0,7),resto=nomes.slice(7).reduce((s,n)=>s+porCat[n],0);
+  const fatias=top.map((n,i)=>({n,v:porCat[n],c:CORES[i%CORES.length]}));
+  if(resto>0)fatias.push({n:'Outras',v:resto,c:'#9AA39E'});
+  const R=42,C=2*Math.PI*R;let off=0,seg='';
+  fatias.forEach(f=>{const len=f.v/total*C;seg+=`<circle cx="60" cy="60" r="${R}" fill="none" stroke="${f.c}" stroke-width="22" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"/>`;off+=len;});
+  const svg=`<svg class="graf" viewBox="0 0 120 120" role="img" aria-label="Gastos por categoria"><circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--linha)" stroke-width="22"/>${seg}<text x="60" y="58" text-anchor="middle" class="gtxt" font-size="8">Saídas</text><text x="60" y="71" text-anchor="middle" font-size="11" font-weight="800" style="fill:var(--texto)">${ocultar?'••••':mil(total)}</text></svg>`;
+  const leg=fatias.map(f=>`<div class="l"><i style="width:10px;height:10px;border-radius:3px;background:${f.c};flex:none"></i><span>${esc(f.n)}</span><b>${Math.round(f.v/total*100)}%</b></div>`).join('');
+  return `<div class="rosca-box"><div>${svg}</div><div class="rosca-leg">${leg}</div></div>`;
+}
+function svgLinha(){
+  const nd=diasNoMes(mes),porDia=new Array(nd+1).fill(0);
+  movs().filter(x=>x.mes===mes).forEach(x=>{const d=Math.min(nd,Math.max(1,parseInt(String(x.data).slice(8,10),10)||1));porDia[d]+=x.tipo==='entrada'?x.valor:-x.valor;});
+  const acc=[];let s=0;for(let d=1;d<=nd;d++){s+=porDia[d];acc.push(s);}
+  const mn=Math.min(0,...acc),mx=Math.max(0,...acc),fa=(mx-mn)||1;
+  const W=340,H=150,pl=8,pr=8,pt=14,pb=22,iw=W-pl-pr,ih=H-pt-pb;
+  const X=d=>pl+(d-1)/(nd-1||1)*iw, Y=v=>pt+(mx-v)/fa*ih;
+  let pts=acc.map((v,i)=>X(i+1).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
+  const area=`${X(1)},${Y(0)} ${pts} ${X(nd)},${Y(0)}`;
+  const fim=acc[nd-1];
+  let marca='';
+  if(mes===mesDe(hojeISO())){const hd=parseInt(hojeISO().slice(8,10),10);marca=`<line x1="${X(hd)}" y1="${pt}" x2="${X(hd)}" y2="${H-pb}" stroke="var(--suave)" stroke-dasharray="3 3"/><text class="gtxt" x="${Math.min(W-pr-10,X(hd)+4)}" y="${pt-3}" text-anchor="${X(hd)>W-60?'end':'start'}">hoje</text>`;}
+  return `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo ao longo do mês"><polygon points="${area}" fill="${fim>=0?'#2E6B58':'#C0392B'}" opacity=".12"/><line x1="${pl}" y1="${Y(0)}" x2="${W-pr}" y2="${Y(0)}" stroke="var(--linha)"/>${marca}<polyline points="${pts}" fill="none" stroke="${fim>=0?'#2E6B58':'#C0392B'}" stroke-width="2.5" stroke-linejoin="round"/><text class="gtxt" x="${pl}" y="${H-8}">dia 1</text><text class="gtxt" x="${W-pr}" y="${H-8}" text-anchor="end">dia ${nd}</text>${ocultar?'':`<text class="gtxt" x="${W-pr}" y="${Math.max(10,Y(fim)-6)}" text-anchor="end" style="font-weight:700">${(fim<0?'':'+')+mil(fim)}</text>`}</svg><div class="dica">Mostra como o saldo do mês vai subindo e descendo a cada dia, somando entradas e subtraindo saídas (pagas ou não).</div>`;
+}
+
 /* ---------- telas ---------- */
 function render(){
   $$('[data-aba]').forEach(b=>b.classList.toggle('on',b.dataset.aba===aba));
@@ -344,8 +399,15 @@ function telaResumo(){
   todas.filter(x=>x.mes===mes&&x.tipo==='saida').forEach(x=>{porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+x.valor;});
   const nomes=Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a]);
   if(nomes.length){
-    h+=`<div class="card"><h2>Para onde foi o dinheiro</h2>`;
-    nomes.forEach(n=>{
+    h+=`<div class="card"><h2>Para onde foi o dinheiro</h2>${svgRosca(porCat,nomes,r.saiTot)}</div>`;
+  }
+  if(r.entTot||r.saiTot)h+=`<div class="card"><h2>Saldo dia a dia</h2>${svgLinha()}</div>`;
+  h+=`<div class="card"><h2>Últimos 6 meses</h2>${svgBarras()}</div>`;
+  if(nomes.length){
+    h+=`<div class="card"><h2>Limites por categoria</h2>`;
+    const comLim=nomes.filter(n=>((cats().find(c=>c.nome===n)||{}).limite||0)>0);
+    if(!comLim.length)h+=`<div class="dica">Defina um limite de gasto por categoria em Mais › Categorias e acompanhe aqui.</div>`;
+    comLim.forEach(n=>{
       const lim=(cats().find(c=>c.nome===n)||{}).limite||0;
       const base=lim>0?lim:r.saiTot;
       const pc=base>0?Math.min(100,porCat[n]/base*100):0;
@@ -418,6 +480,7 @@ function telaMais(){
   h+=`<button class="btn sec" data-nova-cat="1" style="margin-top:10px">+ Nova categoria</button></div>`;
   // dados
   h+=`<div class="card"><h2>Cópia de segurança</h2><div class="acoes" style="margin-top:0"><button class="btn sec" id="btn-exportar">Baixar cópia dos dados</button><button class="btn sec" id="btn-importar">Restaurar de uma cópia</button><input type="file" id="arq-importar" accept=".json,application/json" class="oculto"></div></div>`;
+  h+=`<div class="card"><h2>Dados de exemplo</h2><div class="dica" style="margin:0 0 10px">Lança 7 meses de dados fictícios (salário, contas, mercado, cartão, parcelas) só para você ver como o sistema fica. Dá para remover depois sem mexer nos seus lançamentos.</div><div class="acoes" style="margin-top:0">${D.some(x=>x.demo)?'<button class="btn perigo" id="btn-rem-exemplo">Remover dados de exemplo</button>':'<button class="btn sec" id="btn-exemplo">Carregar dados de exemplo</button>'}</div></div>`;
   h+=`<div class="card"><h2>Conta</h2><div class="acoes" style="margin-top:0"><button class="btn sec" id="btn-sair">Sair</button><button class="btn perigo" id="btn-limpar">Apagar todos os lançamentos</button></div><div class="dica" style="text-align:center;margin-top:14px">Contas de Casa versão ${VERSAO_APP}${TESTE?' (teste)':''}</div></div>`;
   return h;
 }
@@ -444,6 +507,8 @@ function ligarTela(){
   const ex=$('#btn-exportar');if(ex)ex.onclick=exportar;
   const im=$('#btn-importar');if(im)im.onclick=()=>$('#arq-importar').click();
   const ai=$('#arq-importar');if(ai)ai.onchange=()=>importar(ai.files[0]);
+  const be=$('#btn-exemplo');if(be)be.onclick=()=>agir(carregarExemplo);
+  const br=$('#btn-rem-exemplo');if(br)br.onclick=removerExemplo;
   const sa=$('#btn-sair');if(sa)sa.onclick=sair;
   const li=$('#btn-limpar');if(li)li.onclick=limparTudo;
 }
@@ -677,6 +742,59 @@ function guardarNaMeta(id){
   },'Meta atualizada.');
 }
 
+
+/* ---------- dados de exemplo ---------- */
+async function criarEmLotes(lista){
+  for(let i=0;i<lista.length;i+=8){const r=await Promise.all(lista.slice(i,i+8).map(o=>db.criar(o)));r.forEach(x=>D.push(x));}
+}
+async function carregarExemplo(){
+  if(D.some(x=>x.demo)){toast('Os dados de exemplo já estão carregados.');return;}
+  const hoje=hojeISO(),m0=mesDe(hoje);
+  let sem=7;const rnd=(a,b)=>{sem=(sem*9301+49297)%233280;return Math.round(a+(sem/233280)*(b-a));};
+  const L=[];
+  const mov=(o)=>L.push(Object.assign({kind:'mov',cartao:'',compra:'',dataPag:'',parcN:1,nParc:1,grupo:'',demo:true},o));
+  const cartao='Cartão Exemplo';
+  L.push({kind:'cartao',nome:cartao,fecha:20,vence:27,limite:6000,demo:true});
+  for(let k=-5;k<=1;k++){
+    const m=addMes(m0,k);
+    const add=(tipo,desc,valor,cat,quem,dia)=>{const data=dataNoMes(m,dia);const pago=data<=hoje;mov({tipo,desc,valor,cat,quem,data,mes:m,pago,dataPag:pago?data:''});};
+    add('entrada','Salário Wendel',6200,'Salário','Wendel',5);
+    add('entrada','Salário Joseane',3800,'Salário','Joseane',10);
+    if(k%2===0)add('entrada','Bico / extra',rnd(300,900),'Salário','Wendel',18);
+    add('saida','Aluguel',1500,'Moradia','Wendel',5);
+    add('saida','Conta de luz',rnd(150,260),'Contas e assinaturas','Joseane',12);
+    add('saida','Conta de água',rnd(80,120),'Contas e assinaturas','Joseane',15);
+    add('saida','Internet',120,'Contas e assinaturas','Wendel',20);
+    add('saida','Escola das crianças',650,'Educação','Joseane',8);
+    add('saida','Plano de saúde',480,'Saúde','Wendel',10);
+    [3,10,17,24].forEach((d,i)=>add('saida','Mercado',rnd(260,430),'Alimentação',i%2?'Joseane':'Wendel',d));
+    add('saida','Combustível',rnd(180,260),'Transporte','Wendel',7);
+    add('saida','Combustível',rnd(150,230),'Transporte','Wendel',21);
+    add('saida','Passeio / lazer',rnd(120,320),'Lazer','Joseane',14);
+    if(k%2!==0)add('saida','Farmácia',rnd(60,150),'Saúde','Joseane',22);
+    if(k<=0){ // compras no cartão desse mês de fatura
+      const addC=(desc,valor,cat,quem,dia)=>{const data=dataNoMes(m,27);const pago=data<=hoje;mov({tipo:'saida',desc,valor,cat,quem,cartao,compra:dataNoMes(addMes(m,-1),dia),data,mes:m,pago,dataPag:pago?data:''});};
+      addC('Streaming',55,'Contas e assinaturas','Wendel',3);
+      addC('Restaurante',rnd(140,260),'Lazer','Joseane',12);
+      addC('Pet shop',rnd(80,160),'Pets','Joseane',16);
+    }
+  }
+  // compras parceladas no cartão
+  const parcela=(desc,total,n,cat,quem,inicio)=>{const g='gdemo'+desc;const base=Math.floor(total*100/n);for(let i=0;i<n;i++){const mi=addMes(m0,inicio+i);const data=dataNoMes(mi,27);const v=(i===n-1?total*100-base*(n-1):base)/100;const pago=data<=hoje;mov({tipo:'saida',desc,valor:v,cat,quem,cartao,compra:dataNoMes(addMes(mi,-i-1),15),data,mes:mi,pago,dataPag:pago?data:'',parcN:i+1,nParc:n,grupo:g});}};
+  parcela('Geladeira nova',2400,6,'Moradia','Wendel',-2);
+  parcela('Roupas e tênis',900,3,'Roupas','Joseane',-1);
+  toast('Carregando exemplos…');
+  await criarEmLotes(L);
+  for(const [n,l] of [['Alimentação',1500],['Lazer',350]]){const c=cats().find(x=>x.nome===n);if(c&&!(c.limite>0)){const nc=Object.assign({},c,{limite:l});await db.atualizar(nc);Object.assign(c,nc);}}
+  render();toast('Dados de exemplo carregados.');
+}
+async function removerExemplo(){
+  const ds=D.filter(x=>x.demo);
+  if(!ds.length){toast('Não há dados de exemplo.');return;}
+  if(!confirm('Apagar os '+ds.length+' itens de exemplo? Seus lançamentos de verdade ficam.'))return;
+  await agir(async()=>{for(const x of ds)await db.excluir(x.id);const ids=new Set(ds.map(x=>x.id));D=D.filter(x=>!ids.has(x.id));for(const [n,l] of [['Alimentação',1500],['Lazer',350]]){const c=cats().find(x=>x.nome===n);if(c&&c.limite===l){const nc=Object.assign({},c,{limite:0});await db.atualizar(nc);Object.assign(c,nc);}}render();},'Exemplos removidos.');
+}
+
 /* ---------- cópia de segurança ---------- */
 function exportar(){
   const blob=new Blob([JSON.stringify({sistema:'contas-de-casa',versao:VERSAO_APP,data:new Date().toISOString(),dados:D},null,1)],{type:'application/json'});
@@ -710,6 +828,7 @@ async function iniciarApp(){
   $('#tela-login').style.display='none';$('#app').style.display='block';$('#carregando').style.display='flex';
   try{await recarregar();await garantirCategorias();}catch(e){toast(e.message);}
   $('#carregando').style.display='none';
+  if(TESTE&&!movs().length&&ler('cdc3_semeado')!=='1'){guardar('cdc3_semeado','1');try{await carregarExemplo();}catch(e){}}
   render();
 }
 $$('[data-aba]').forEach(b=>b.addEventListener('click',()=>{aba=b.dataset.aba;if(aba==='lista'&&filtroLista==='atrasadas')filtroLista='todos';render();}));
@@ -749,6 +868,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 </body>
