@@ -287,7 +287,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.15.0';
+const VERSAO_APP = '3.16.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -568,6 +568,7 @@ function listaFiltrada(){
     else if(filtroLista==='saidas')l=l.filter(x=>x.tipo==='saida');
     else if(filtroLista==='falta')l=l.filter(x=>x.tipo==='saida'&&!x.pago);
   }
+  if(ocultarPagos)l=l.filter(x=>!x.pago);
   if(busca){const b=busca.toLowerCase();l=l.filter(x=>(x.desc+' '+(x.cat||'')+' '+(x.quem||'')+' '+(x.cartao||'')).toLowerCase().includes(b));}
   return l.sort((a,b)=>a.data.localeCompare(b.data)||a.desc.localeCompare(b.desc));
 }
@@ -807,6 +808,8 @@ function abrirRelatorio(){
 }
 
 /* ---------- calendário ---------- */
+let ocultarPagos=ler('cdc3_ocpagos')==='1';
+const chavePagos=()=>`<label class="interr" style="margin:0 0 10px"><span>Ocultar já pagos (mostrar só em aberto)</span><input type="checkbox" data-ocpagos="1" ${ocultarPagos?'checked':''}></label>`;
 let visaoLista='lista',calModo='mes',calData=hojeISO();
 function filtradosCal(){
   let l=movs();
@@ -814,6 +817,7 @@ function filtradosCal(){
   else if(filtroLista==='saidas')l=l.filter(x=>x.tipo==='saida');
   else if(filtroLista==='falta')l=l.filter(x=>x.tipo==='saida'&&!x.pago);
   else if(filtroLista==='atrasadas')l=l.filter(atrasada);
+  if(ocultarPagos)l=l.filter(x=>!x.pago);
   return l;
 }
 function calNav(n){
@@ -842,6 +846,7 @@ function telaCalendario(){
   h+=`<div class="topo"><button class="btn-ic" data-cal-nav="-1" aria-label="Anterior">‹</button><div class="mes">${esc(rot)}</div><button class="btn-ic" data-cal-nav="1" aria-label="Próximo">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button></div>`;
   h+=`<div class="barra-visao"><div class="seg">${modos.map(m=>`<button class="${calModo===m[0]?'on':''}" data-cal-modo="${m[0]}">${m[1]}</button>`).join('')}</div><button class="btn sec peq" data-cal-hoje="1">Hoje</button></div>`;
   h+=`<button class="btn sec" data-cal-resumo="1" style="width:100%;margin-bottom:10px">📋 Ver lançamentos ${({dia:'do dia',semana:'da semana',mes:'do mês',ano:'do ano'})[calModo]}</button>`;
+  h+=chavePagos();
   h+=`<div class="chips rolar" style="margin-bottom:10px">${[['todos','Todos'],['saidas','Saídas'],['entradas','Entradas'],['falta','Falta pagar'],['atrasadas','Atrasadas']].map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
   if(calModo==='dia'){
     h+=totaisPer(l.filter(x=>x.data===calData))+listaDoDia(calData);
@@ -891,7 +896,7 @@ function abrirPeriodo(modo,data){
   const linhas=it.map(x=>{
     let h=linhaMov(x).replace(/<button class="pil-btn"[^>]*>(.*?)<\/button>/,'$1').replace(/<button class="lixo"[^>]*>.*?<\/button>/,'');
     return h;}).join('');
-  const s=sheet(tit,totaisPer(it)+(it.length?`<div style="max-height:52vh;overflow:auto;margin-top:6px">${linhas}</div>`:'<div class="vazio" style="padding:16px 4px">Nenhum lançamento neste período.</div>')+(filtroLista!=='todos'?'<div class="dica">Filtro ativo na tela do calendário: mostrando só parte dos lançamentos.</div>':''));
+  const s=sheet(tit,totaisPer(it)+(it.length?`<div style="max-height:52vh;overflow:auto;margin-top:6px">${linhas}</div>`:'<div class="vazio" style="padding:16px 4px">Nenhum lançamento neste período.</div>')+((filtroLista!=='todos'||ocultarPagos)?'<div class="dica">Filtro ativo na tela do calendário: mostrando só parte dos lançamentos.</div>':''));
   $$('[data-edit]',s).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
 }
 function barraVisao(){
@@ -903,6 +908,7 @@ function telaLista(){
   
   const l=listaFiltrada();
   let h=barraVisao()+topoMes();
+  h+=chavePagos();
   h+=`<div class="chips rolar">${fl.map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
   h+=`<div class="leg-cores"><span><i style="background:var(--c-verm)"></i>Vencida</span><span><i style="background:var(--c-amar)"></i>Até 3 dias</span><span><i style="background:var(--c-azul)"></i>4 a 10 dias</span><span><i style="background:var(--c-verde)"></i>Mais de 10 dias</span></div>`;
   h+=`<input id="in-busca" type="search" placeholder="Buscar (nome, categoria, pessoa)" value="${esc(busca)}" style="margin-bottom:12px">`;
@@ -1178,6 +1184,7 @@ function ligarTela(){
   $$('[data-mais]',c).forEach(b=>b.onclick=()=>{maisSub=b.dataset.mais;render();window.scrollTo(0,0);});
   $$('[data-copiar]',c).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copiar);toast('Link copiado.');}catch(e){prompt('Copie o link:',b.dataset.copiar);}});
   $$('[data-enviar]',c).forEach(b=>b.onclick=async()=>{const u=b.dataset.enviar;try{if(navigator.share)await navigator.share({title:'Contas de Casa',url:u});else{await navigator.clipboard.writeText(u);toast('Link copiado.');}}catch(e){}});
+  $$('[data-ocpagos]',c).forEach(i=>i.onchange=()=>{ocultarPagos=i.checked;guardar('cdc3_ocpagos',ocultarPagos?'1':'0');render();});
   $$('[data-visao]',c).forEach(b=>b.onclick=()=>{visaoLista=b.dataset.visao;render();});
   $$('[data-relatorio]',c).forEach(b=>b.onclick=abrirRelatorio);
   $$('[data-cal-modo]',c).forEach(b=>b.onclick=()=>{calModo=b.dataset.calModo;render();abrirPeriodo(calModo,calData);});
@@ -1848,6 +1855,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
