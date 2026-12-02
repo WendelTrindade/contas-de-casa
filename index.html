@@ -131,6 +131,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 .linha.faixa{border-left:5px solid var(--linha);padding-left:10px;border-radius:2px}
 .linha.faixa.c-verm{border-left-color:var(--c-verm)}.linha.faixa.c-amar{border-left-color:var(--c-amar)}.linha.faixa.c-azul{border-left-color:var(--c-azul)}.linha.faixa.c-verde{border-left-color:var(--c-verde)}
 .linha.faixa.pg{opacity:.7}
+.lixo{font-size:18px;width:36px;height:36px;border-radius:10px;opacity:.55;flex:none}.lixo:hover{opacity:1;background:var(--verm-claro)}
 .pil-btn{flex:none}
 .dir{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
 .dir .val{font-size:16px}
@@ -284,7 +285,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.11.1';
+const VERSAO_APP = '3.12.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -506,7 +507,7 @@ function linhaMov(x){
   const pil=st.pago?`<span class="pilula ok">${st.txt}</span>`:`<span class="pilula ${st.cls}">${st.txt}</span>`;
   const parc=x.nParc>1?` · ${x.parcN}/${x.nParc}`:'';
   const sub=[esc(dataCurta(x.data)),esc(x.cat),x.cartao?(bolinhaCartao(x.cartao)+esc(x.cartao)):(x.tipo==='saida'&&x.forma?esc(x.forma):''),esc(x.quem)].filter(Boolean).join(' · ');
-  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div></div>`;
+  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div><button class="lixo" data-excluir="${esc(x.id)}" aria-label="Excluir lançamento" title="Excluir">🗑️</button></div>`;
 }
 function telaResumo(){
   const r=resumoMes(mes);
@@ -721,9 +722,10 @@ function abrirDetalhe(id){
   if(rel.length){
     corpo+=`<h2 style="margin:16px 0 4px;font-size:15px;color:var(--suave)">Juros e pagamentos parciais</h2>`+rel.map(d=>`<div class="linha"><div class="corpo"><div class="nome">${esc(d.desc)}</div><div class="sub">${dataBR(d.dataPag||d.data)} · ${esc(d.cat||'')}</div></div><div class="val">${fmt(d.valor)}</div></div>`).join('');
   }
-  corpo+=`<div class="acoes"><button class="btn" id="d-editar">Editar</button>${sai&&!x.pago?'<button class="btn sec" id="d-pagar">Pagar / lançar juros</button>':''}<button class="btn sec" id="d-pdf">📄 Baixar PDF deste lançamento</button></div>`;
+  corpo+=`<div class="acoes"><button class="btn" id="d-editar">Editar</button>${sai&&!x.pago?'<button class="btn sec" id="d-pagar">Pagar / lançar juros</button>':''}<button class="btn sec" id="d-pdf">📄 Baixar PDF deste lançamento</button><button class="btn perigo" id="d-excluir">🗑️ Excluir</button></div>`;
   const s=sheet(x.desc+(x.nParc>1?' · '+x.parcN+'/'+x.nParc:''),corpo);
   $$('[data-det]',s).forEach(r=>r.onclick=()=>{if(r.dataset.det!==x.id)abrirDetalhe(r.dataset.det);});
+  $('#d-excluir',s).onclick=()=>excluirLancamento(x.id);
   $('#d-editar',s).onclick=()=>{fecharSheet();abrirEdicao(x.id);};
   const dp=$('#d-pagar',s);if(dp)dp.onclick=()=>abrirPagamento(x);
   $('#d-pdf',s).onclick=()=>{
@@ -1169,9 +1171,10 @@ function ligarTela(){
   $$('[data-ir-cartao]',c).forEach(e=>e.onclick=()=>{aba='cartoes';cartaoAberto=e.dataset.irCartao;render();});
   const ob=$('#btn-olho');if(ob)ob.onclick=()=>{ocultar=!ocultar;guardar('cdc3_ocultar',ocultar?'1':'0');render();};
   $$('[data-mes]',c).forEach(b=>b.onclick=()=>{mes=addMes(mes,Number(b.dataset.mes));render();});
-  $$('[data-edit]',c).forEach(e=>e.onclick=ev=>{if(ev.target.closest('[data-pagar],[data-alterna]'))return;abrirDetalhe(e.dataset.edit);});
+  $$('[data-edit]',c).forEach(e=>e.onclick=ev=>{if(ev.target.closest('[data-pagar],[data-alterna],[data-excluir]'))return;abrirDetalhe(e.dataset.edit);});
   $$('[data-pagar]',c).forEach(b=>b.onclick=()=>alternarPago(b.dataset.pagar,true));
   $$('[data-alterna]',c).forEach(b=>b.onclick=()=>alternarPago(b.dataset.alterna));
+  $$('[data-excluir]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();excluirLancamento(b.dataset.excluir);});
   $$('[data-filtro]',c).forEach(b=>b.onclick=()=>{filtroLista=b.dataset.filtro;render();});
   const ib=$('#in-busca');if(ib)ib.oninput=()=>{busca=ib.value;const pos=ib.selectionStart;render();const n=$('#in-busca');n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}};
   const ia=$('[data-ir-atrasadas]',c);if(ia)ia.onclick=()=>{aba='lista';filtroLista='atrasadas';render();};
@@ -1714,11 +1717,50 @@ async function importar(arq){
     render();toast(n+' itens restaurados.');
   }catch(e){toast('Não consegui ler o arquivo.');}
 }
-async function limparTudo(){
-  if(!confirm('Apagar TODOS os lançamentos, cartões e metas? Antes eu baixo uma cópia de segurança.'))return;
-  if(!confirm('Tem certeza? Isso não pode ser desfeito.'))return;
-  exportar();
-  await agir(async()=>{const apagar=D.filter(x=>x.kind!=='config');for(const x of apagar)await db.excluir(x.id);D=D.filter(x=>x.kind==='config');await garantirCategorias();render();},'Tudo apagado.');
+function excluirLancamento(id){
+  const x=D.find(d=>d.id===id);if(!x)return;
+  const g=x.grupo?movs().filter(d=>d.grupo===x.grupo).sort((p,q)=>p.mes.localeCompare(q.mes)):[x];
+  const prox=g.filter(d=>d.mes>=x.mes);
+  const opcoes=[];
+  if(g.length>1){
+    opcoes.push({r:'Só esta parcela ('+x.parcN+'/'+x.nParc+')',alvo:[x]});
+    if(prox.length>1)opcoes.push({r:'Esta e as próximas ('+prox.length+')',alvo:prox});
+    opcoes.push({r:'Toda a série ('+g.length+', inclusive as já pagas)',alvo:g});
+  }else opcoes.push({r:'Excluir este lançamento',alvo:[x]});
+  const resumo=`<div style="text-align:center;margin:0 0 12px"><b>${esc(x.desc)}${x.nParc>1?' · '+x.parcN+'/'+x.nParc:''}</b><div class="dica" style="margin:2px 0 0">${fmt(x.valor)} · ${dataBR(x.data)}</div></div>`;
+  const s=sheet('Excluir lançamento',resumo+`<div class="acoes" style="flex-direction:column">${opcoes.map((o,i)=>`<button class="btn perigo" data-op="${i}">${esc(o.r)}</button>`).join('')}<button class="btn sec" id="x-nao">Cancelar</button></div>`);
+  $('#x-nao',s).onclick=fecharSheet;
+  $$('[data-op]',s).forEach(b=>b.onclick=()=>{
+    const o=opcoes[Number(b.dataset.op)];
+    const s2=sheet('Tem certeza?',resumo+`<div class="dica" style="text-align:center;margin:0 0 12px">Vai excluir <b>${o.alvo.length} lançamento${o.alvo.length>1?'s':''}</b>. Não dá para desfazer.</div><div class="acoes"><button class="btn perigo" id="x-sim">Sim, excluir</button><button class="btn sec" id="x-volta">Voltar</button></div>`);
+    $('#x-volta',s2).onclick=()=>excluirLancamento(id);
+    $('#x-sim',s2).onclick=async()=>{
+      const bt=$('#x-sim',s2);bt.disabled=true;bt.textContent='Excluindo…';
+      try{await emLotes(o.alvo,a=>db.excluir(a.id),8);const ids=new Set(o.alvo.map(a=>a.id));D=D.filter(d=>!ids.has(d.id));fecharSheet();render();toast(o.alvo.length>1?o.alvo.length+' lançamentos excluídos.':'Lançamento excluído.');}
+      catch(e){toast(e.message||'Não consegui excluir. Tente de novo.');bt.disabled=false;bt.textContent='Tentar de novo';}
+    };
+  });
+}
+function limparTudo(){
+  const n=D.filter(x=>x.kind!=='config').length;
+  const s=sheet('Apagar tudo',`<div class="dica" style="margin:0 0 10px">Vai apagar <b>${n} itens</b> (lançamentos, cartões e metas). Não dá para desfazer.</div>
+    <label class="interr"><span>Baixar uma cópia de segurança antes (arquivo no seu aparelho)</span><input type="checkbox" id="z-bkp" checked></label>
+    <div class="acoes"><button class="btn perigo" id="z-ok">Sim, apagar tudo</button><button class="btn sec" id="z-nao">Cancelar</button></div>`);
+  $('#z-nao',s).onclick=fecharSheet;
+  $('#z-ok',s).onclick=async()=>{
+    const bt=$('#z-ok',s);bt.disabled=true;
+    try{
+      if($('#z-bkp',s).checked){bt.textContent='Baixando a cópia…';exportar();await new Promise(r=>setTimeout(r,700));}
+      const apagar=D.filter(x=>x.kind!=='config');let feitos=0;
+      await emLotes(apagar,async x=>{await db.excluir(x.id);feitos++;if(feitos%5===0)bt.textContent='Apagando… '+feitos+' de '+apagar.length;},8);
+      D=D.filter(x=>x.kind==='config');
+      await garantirCategorias();fecharSheet();render();toast('Tudo apagado.');
+    }catch(e){
+      toast(e.message||'Não consegui apagar tudo.');
+      try{await recarregar();}catch(_){}
+      bt.disabled=false;bt.textContent='Tentar de novo';render();
+    }
+  };
 }
 function sair(){try{localStorage.removeItem('cdc_refresh');}catch(e){}idToken=null;location.reload();}
 
@@ -1777,6 +1819,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
