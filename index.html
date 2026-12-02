@@ -156,6 +156,12 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 .cc.g4 .frente{background:linear-gradient(135deg,#2B2B2B,#555)}
 .cc.g5 .frente{background:linear-gradient(135deg,#8A5A00,#D9A400)}
 .cc.det{cursor:default;margin-bottom:12px}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:baseline;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.sw{width:46px;height:34px;border-radius:9px;border:2.5px solid transparent;box-shadow:0 0 0 1px var(--linha)}
+.sw.on{border-color:var(--texto)}
+.sw.auto{width:auto;padding:0 12px;background:var(--cartao);font-size:13px;font-weight:700}
+.chip .cdot{margin-right:6px}
 .num3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
 .num3 small{display:block;color:var(--suave);font-size:12px}
 .num3 b{font-size:16px}
@@ -229,7 +235,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 120px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.5.0';
+const VERSAO_APP = '3.6.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -431,8 +437,8 @@ function linhaMov(x){
   const sai=x.tipo==='saida',st=situacao(x);
   const pil=st.pago?`<span class="pilula ok">${st.txt}</span>`:`<span class="pilula ${st.cls}">${st.txt}</span>`;
   const parc=x.nParc>1?` · ${x.parcN}/${x.nParc}`:'';
-  const sub=[dataCurta(x.data),x.cat,x.cartao?('💳 '+x.cartao):'',x.quem].filter(Boolean).join(' · ');
-  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${esc(sub)}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div></div>`;
+  const sub=[esc(dataCurta(x.data)),esc(x.cat),x.cartao?(bolinhaCartao(x.cartao)+esc(x.cartao)):'',esc(x.quem)].filter(Boolean).join(' · ');
+  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div></div>`;
 }
 function telaResumo(){
   const r=resumoMes(mes);
@@ -447,7 +453,7 @@ function telaResumo(){
   if(atras.length)h+=`<button class="alertaFaixa" data-ir-atrasadas="1">⚠️ ${atras.length} conta${atras.length>1?'s':''} atrasada${atras.length>1?'s':''} (${fmt(totAtras)}) — toque para ver</button>`;
   h+=`<div class="card"><h2>Falta pagar neste mês</h2>`;
   if(!falta.length)h+=`<div class="vazio">${r.saiTot?'Tudo pago neste mês. 🎉':'Nada lançado ainda. Toque no + para começar.'}</div>`;
-  else h+=falta.slice(0,8).map(x=>{const st=situacao(x);return `<div class="linha faixa ${st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}</div><div class="sub"><span class="pilula ${st.cls}" style="padding:2px 8px;font-size:11.5px">${st.txt}</span> dia ${dataCurta(x.data)}${x.cartao?' · 💳 '+esc(x.cartao):''}</div></div><div class="val">${fmt(x.valor)}</div><button class="btn peq" data-pagar="${esc(x.id)}">Pagar</button></div>`;}).join('')+(falta.length>8?`<div class="dica" style="text-align:center">e mais ${falta.length-8} em Lançamentos</div>`:'');
+  else h+=falta.slice(0,8).map(x=>{const st=situacao(x);return `<div class="linha faixa ${st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}</div><div class="sub"><span class="pilula ${st.cls}" style="padding:2px 8px;font-size:11.5px">${st.txt}</span> dia ${dataCurta(x.data)}${x.cartao?' · '+bolinhaCartao(x.cartao)+esc(x.cartao):''}</div></div><div class="val">${fmt(x.valor)}</div><button class="btn peq" data-pagar="${esc(x.id)}">Pagar</button></div>`;}).join('')+(falta.length>8?`<div class="dica" style="text-align:center">e mais ${falta.length-8} em Lançamentos</div>`:'');
   h+=`</div>`;
   // categorias
   const porCat={};
@@ -501,16 +507,49 @@ function telaLista(){
   return h+`</div>`;
 }
 let cartaoAberto=null;
-const corCartao=n=>{let h=0;for(const ch of n)h=(h*31+ch.charCodeAt(0))%6;return 'g'+h;};
+const BANCOS={
+  nubank:{nome:'Nubank',c1:'#820AD1',c2:'#A64BE0',fg:'#fff',re:/nu\s?bank|\bnu\b/},
+  itau:{nome:'Itaú',c1:'#0B3D91',c2:'#EC7000',fg:'#fff',re:/itau/},
+  bradesco:{nome:'Bradesco',c1:'#CC092F',c2:'#E5384F',fg:'#fff',re:/bradesco/},
+  santander:{nome:'Santander',c1:'#EC0000',c2:'#FF4D4D',fg:'#fff',re:/santander/},
+  bb:{nome:'Banco do Brasil',c1:'#FCE000',c2:'#FFF06A',fg:'#0038A8',re:/banco do brasil|\bbb\b|ourocard/},
+  caixa:{nome:'Caixa',c1:'#005CA9',c2:'#2E86D4',fg:'#fff',re:/caixa|\bcef\b/},
+  c6:{nome:'C6 Bank',c1:'#242424',c2:'#4A4A4A',fg:'#fff',re:/\bc6\b|c6\s?bank/},
+  inter:{nome:'Inter',c1:'#FF7A00',c2:'#FFA040',fg:'#fff',re:/\binter\b|banco inter/},
+  mercadopago:{nome:'Mercado Pago',c1:'#009EE3',c2:'#4DC0F0',fg:'#fff',re:/mercado\s?pago/},
+  picpay:{nome:'PicPay',c1:'#11C76F',c2:'#5EE0A0',fg:'#fff',re:/picpay/},
+  xp:{nome:'XP',c1:'#000000',c2:'#3A3A3A',fg:'#FFD400',re:/\bxp\b/},
+  btg:{nome:'BTG Pactual',c1:'#001E62',c2:'#2A4A9A',fg:'#fff',re:/btg/},
+  sicoob:{nome:'Sicoob',c1:'#003641',c2:'#00A091',fg:'#fff',re:/sicoob/},
+  sicredi:{nome:'Sicredi',c1:'#3FA110',c2:'#7DC84F',fg:'#fff',re:/sicredi/},
+  verde:{nome:'Verde',c1:'#1F4B3F',c2:'#2E6B58',fg:'#fff'},
+  azul:{nome:'Azul',c1:'#0F3D6E',c2:'#2E7BD0',fg:'#fff'},
+  vinho:{nome:'Vinho',c1:'#7A2230',c2:'#C0392B',fg:'#fff'},
+  grafite:{nome:'Grafite',c1:'#2B2B2B',c2:'#555555',fg:'#fff'}
+};
+const GENERICAS=['verde','azul','vinho','grafite'];
+const semAcento=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function corInfo(c){
+  const nome=typeof c==='string'?c:(c&&c.nome)||'';
+  const reg=typeof c==='object'?c:D.find(d=>d.kind==='cartao'&&d.nome===nome);
+  if(reg&&reg.cor&&BANCOS[reg.cor])return BANCOS[reg.cor];
+  const n=semAcento(nome);
+  for(const k in BANCOS){if(BANCOS[k].re&&BANCOS[k].re.test(n))return BANCOS[k];}
+  let h=0;for(const ch of n)h=(h*31+ch.charCodeAt(0))%GENERICAS.length;
+  return BANCOS[GENERICAS[h]];
+}
+const gradCartao=i=>`linear-gradient(135deg,${i.c1},${i.c2})`;
+const bolinhaCartao=nome=>`<span class="cdot" style="background:${corInfo(nome).c1}"></span>`;
 function usoCartao(c){return movs().filter(x=>x.cartao===c.nome&&!x.pago).reduce((s,x)=>s+x.valor,0);}
 function cardVisual(c,detalhe){
   const usado=usoCartao(c),pc=c.limite>0?Math.min(100,usado/c.limite*100):0;
   const fat=movs().filter(x=>x.cartao===c.nome&&x.mes===mes).reduce((s,x)=>s+x.valor,0);
   const num=c.final?('•••• •••• •••• '+esc(c.final)):'•••• •••• •••• ••••';
-  const frente=`<div class="frente"><div class="t1"><span>${esc(c.nome)}</span><span>💳</span></div><div class="num">${num}</div><div class="t3"><div>FECHAMENTO<b>dia ${c.fecha}</b></div><div>VENCIMENTO<b>dia ${c.vence}</b></div></div></div>`;
-  if(detalhe)return `<div class="cc det ${corCartao(c.nome)}">${frente}</div>`;
+  const ci=corInfo(c);
+  const frente=`<div class="frente" style="background:${gradCartao(ci)};color:${ci.fg}"><div class="t1"><span>${esc(c.nome)}</span><span>💳</span></div><div class="num">${num}</div><div class="t3"><div>FECHAMENTO<b>dia ${c.fecha}</b></div><div>VENCIMENTO<b>dia ${c.vence}</b></div></div></div>`;
+  if(detalhe)return `<div class="cc det">${frente}</div>`;
   const base=`<div class="base"><div class="l"><span>Fatura de ${esc(mesCurto(mes))}</span><b>${fmt(fat)}</b></div>${c.limite>0?`<div class="l" style="margin-top:4px"><span>Limite usado</span><b>${fmt(usado)} de ${fmt(c.limite)}</b></div><div class="barra"><i class="${pc>90?'verm':pc>70?'amb':''}" style="width:${pc}%"></i></div>`:`<div class="dica" style="margin:4px 0 0">Limite não informado · gasto em aberto ${fmt(usado)}</div>`}</div>`;
-  return `<button class="cc ${corCartao(c.nome)}" data-abrir-cartao="${esc(c.id)}" aria-label="Abrir cartão ${esc(c.nome)}">${frente}${base}</button>`;
+  return `<button class="cc" data-abrir-cartao="${esc(c.id)}" aria-label="Abrir cartão ${esc(c.nome)}">${frente}${base}</button>`;
 }
 function telaCartoes(){
   const cs=cartoes();
@@ -686,7 +725,7 @@ function novoLancamento(){
   const catPadrao=()=>$s('#f-cat').value;
   function montarCats(sel){$s('#f-cat').innerHTML=cats().map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
   function montarForma(){
-    $s('#f-forma').innerHTML=`<button type="button" class="chip ${f.cartao===''?'on':''}" data-c="">Pix / dinheiro / débito</button>`+cs.map(c=>`<button type="button" class="chip ${f.cartao===c.nome?'on':''}" data-c="${esc(c.nome)}">💳 ${esc(c.nome)}</button>`).join('')+`<button type="button" class="chip add" id="chip-novo-cartao">+ Novo cartão</button>`;
+    $s('#f-forma').innerHTML=`<button type="button" class="chip ${f.cartao===''?'on':''}" data-c="">Pix / dinheiro / débito</button>`+cs.map(c=>`<button type="button" class="chip ${f.cartao===c.nome?'on':''}" data-c="${esc(c.nome)}">${bolinhaCartao(c)}${esc(c.nome)}</button>`).join('')+`<button type="button" class="chip add" id="chip-novo-cartao">+ Novo cartão</button>`;
     $$('#f-forma [data-c]',s).forEach(b=>b.onclick=()=>{f.cartao=b.dataset.c;montarForma();atualizar();});
     $s('#chip-novo-cartao').onclick=()=>$s('#novo-cartao').classList.toggle('oculto');
   }
@@ -968,16 +1007,26 @@ function formCartao(id){
     <label class="rot">Nome do cartão</label><input id="c-nome" value="${esc(c?c.nome:'')}" placeholder="Ex.: Nubank">
     <label class="rot">Final do cartão (4 últimos números, opcional)</label><input id="c-final" inputmode="numeric" maxlength="4" placeholder="1234" value="${esc(c&&c.final?c.final:'')}">
     <div class="dica">Por segurança, guarde só os 4 últimos números — nunca o número completo.</div>
+    <label class="rot">Cor do cartão</label><div class="swatches" id="c-cores"></div><div class="dica" id="c-cor-dica"></div>
     <label class="rot">Dia em que a fatura fecha</label><input id="c-fecha" type="number" min="1" max="28" inputmode="numeric" value="${c?c.fecha:20}">
     <label class="rot">Dia em que a fatura vence</label><input id="c-vence" type="number" min="1" max="28" inputmode="numeric" value="${c?c.vence:27}">
     <label class="rot">Limite do cartão (opcional)</label><input id="c-lim" inputmode="decimal" value="${c&&c.limite?String(c.limite).replace('.',','):''}" placeholder="0,00">
     <div class="acoes"><button class="btn" id="c-ok">Salvar</button>${c?'<button class="btn perigo" id="c-del">Excluir cartão</button>':''}</div>`);
+  let corSel=c&&c.cor?c.cor:'';
+  function montarCores(){
+    const auto=corInfo({nome:$('#c-nome',s).value||'',cor:''});
+    $('#c-cores',s).innerHTML=`<button type="button" class="sw auto ${corSel===''?'on':''}" data-cor="">Automática</button>`+Object.keys(BANCOS).map(k=>`<button type="button" class="sw ${corSel===k?'on':''}" data-cor="${k}" title="${BANCOS[k].nome}" style="background:${gradCartao(BANCOS[k])}"></button>`).join('');
+    $$('#c-cores .sw',s).forEach(b=>b.onclick=()=>{corSel=b.dataset.cor;montarCores();});
+    $('#c-cor-dica',s).textContent=corSel?('Cor: '+BANCOS[corSel].nome):('Automática: pela cor do banco no nome do cartão ('+auto.nome+')');
+  }
+  $('#c-nome',s).oninput=()=>{if(corSel==='')montarCores();};
+  montarCores();
   $('#c-ok',s).onclick=()=>agir(async()=>{
     const nome=$('#c-nome',s).value.trim();const fe=parseInt($('#c-fecha',s).value,10),ve=parseInt($('#c-vence',s).value,10);
     if(!nome||!(fe>=1&&fe<=28)||!(ve>=1&&ve<=28)){toast('Preencha o nome e os dias (1 a 28).');return;}
     if(D.some(d=>d.kind==='cartao'&&d.nome.toLowerCase()===nome.toLowerCase()&&(!c||d.id!==c.id))){toast('Já existe um cartão com esse nome.');return;}
     const lim=lerValor($('#c-lim',s).value);
-    const o={kind:'cartao',nome,final:($('#c-final',s).value||'').replace(/\D/g,'').slice(-4),fecha:fe,vence:ve,limite:isFinite(lim)?lim:0};
+    const o={kind:'cartao',cor:corSel,nome,final:($('#c-final',s).value||'').replace(/\D/g,'').slice(-4),fecha:fe,vence:ve,limite:isFinite(lim)?lim:0};
     if(c){
       const antigo=c.nome;const n=Object.assign({},c,o);await db.atualizar(n);Object.assign(c,n);
       if(antigo!==nome)for(const x of movs().filter(m=>m.cartao===antigo)){const m2=Object.assign({},x,{cartao:nome});await db.atualizar(m2);Object.assign(x,m2);}
@@ -1042,8 +1091,11 @@ async function carregarExemplo(){
   let sem=7;const rnd=(a,b)=>{sem=(sem*9301+49297)%233280;return Math.round(a+(sem/233280)*(b-a));};
   const L=[];
   const mov=(o)=>L.push(Object.assign({kind:'mov',cartao:'',compra:'',dataPag:'',parcN:1,nParc:1,grupo:'',demo:true},o));
-  const cartao='Cartão Exemplo';
+  const cartao='Nubank';
   L.push({kind:'cartao',nome:cartao,final:'1234',fecha:20,vence:27,limite:6000,demo:true});
+  L.push({kind:'cartao',nome:'Itaú',final:'5678',fecha:5,vence:12,limite:4500,demo:true});
+  L.push({kind:'cartao',nome:'Inter',final:'9012',fecha:15,vence:22,limite:3000,demo:true});
+  L.push({kind:'cartao',nome:'C6 Bank',final:'3456',fecha:25,vence:2,limite:2500,demo:true});
   for(let k=-5;k<=1;k++){
     const m=addMes(m0,k);
     const add=(tipo,desc,valor,cat,quem,dia)=>{const data=dataNoMes(m,dia);const pago=data<=hoje;mov({tipo,desc,valor,cat,quem,data,mes:m,pago,dataPag:pago?data:''});};
@@ -1066,6 +1118,12 @@ async function carregarExemplo(){
       addC('Streaming',55,'Contas e assinaturas','Wendel',3);
       addC('Restaurante',rnd(140,260),'Lazer','Joseane',12);
       addC('Pet shop',rnd(80,160),'Pets','Joseane',16);
+      const addO=(nomeC,venc,desc,valor,cat,quem,dia)=>{const data=dataNoMes(m,venc);const pago=data<=hoje;mov({tipo:'saida',desc,valor,cat,quem,cartao:nomeC,compra:dataNoMes(addMes(m,-1),dia),data,mes:m,pago,dataPag:pago?data:''});};
+      addO('Itaú',12,'Supermercado',rnd(300,520),'Alimentação','Joseane',20);
+      addO('Itaú',12,'Farmácia',rnd(50,130),'Saúde','Wendel',24);
+      addO('Inter',22,'Combustível',rnd(160,240),'Transporte','Wendel',10);
+      addO('Inter',22,'Lanche',rnd(40,90),'Lazer','Joseane',12);
+      addO('C6 Bank',2,'Compra online',rnd(90,260),'Outros','Wendel',28);
     }
   }
   // compras parceladas no cartão
@@ -1159,6 +1217,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
