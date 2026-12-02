@@ -285,7 +285,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.12.0';
+const VERSAO_APP = '3.13.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1220,7 +1220,7 @@ async function emLotes(arr,fn,tam){tam=tam||8;for(let i=0;i<arr.length;i+=tam)aw
 function pessoas(){const extra=D.filter(x=>x.kind==='pessoa').map(x=>x.nome);return Array.from(new Set(PESSOAS.concat(extra)));}
 function novoLancamento(){
   let cs=cartoes();
-  const f={tipo:'saida',modo:'uma',cartao:'',forma:'Pix',quem:ler('cdc3_quem')||PESSOAS[0],vm:'total',sent:'peguei',parcEditada:false,fper:'mes',fsis:'price',finEdit:false};
+  const f={tipo:'saida',modo:'uma',cartao:'',forma:'Pix',quem:ler('cdc3_quem')||PESSOAS[0],vm:'parcela',sent:'peguei',parcEditada:false,fper:'mes',fsis:'price',finEdit:false};
   const s=sheet('Novo lançamento',`
     <div class="tipo2 tipo3"><button class="s on" data-t="saida">Saiu</button><button class="e" data-t="entrada">Entrou</button><button class="emp" data-t="emp">Empréstimo</button><button class="fin" data-t="fin">Financiamento</button></div>
 
@@ -1236,7 +1236,7 @@ function novoLancamento(){
       <label class="rot">Como é cobrado?</label>
       <div class="chips" id="f-modo"><button type="button" class="chip on" data-m="uma">Uma vez</button><button type="button" class="chip" data-m="parc">Parcelado</button><button type="button" class="chip" data-m="rec">Todo mês (recorrente)</button></div>
       <div id="bloco-n" class="oculto"><label class="rot" id="rot-n">Quantas parcelas?</label><input id="f-n" type="number" min="2" max="60" value="2" inputmode="numeric">
-        <div class="chips oculto" id="bloco-vm" style="margin-top:10px"><button type="button" class="chip on" data-vm="total">O valor é o total</button><button type="button" class="chip" data-vm="parcela">O valor é de cada parcela</button></div>
+        <div class="oculto" id="bloco-vm" style="margin-top:10px"><label class="rot">O valor digitado lá em cima é:</label><div class="chips"><button type="button" class="chip on" data-vm="parcela">Valor de cada parcela</button><button type="button" class="chip" data-vm="total">Valor total da compra</button></div></div>
         <div class="dica" id="dica-n"></div></div>
       <label class="rot" id="rot-data">Data</label><input id="f-data" type="date" value="${hojeISO()}">
       <label class="interr" id="bloco-pago"><span id="rot-pago">Já está pago</span><input type="checkbox" id="f-pago" checked></label>
@@ -1337,15 +1337,22 @@ function novoLancamento(){
     $s('#bloco-n').classList.toggle('oculto',!mostraN);
     $s('#bloco-vm').classList.toggle('oculto',f.modo!=='parc');
     $s('#rot-n').textContent=f.modo==='parc'?'Quantas parcelas?':'Por quantos meses?';
-    $s('#dica-n').textContent=f.modo==='rec'?'Cria o mesmo valor em cada mês (conta fixa, assinatura). Você pode editar uma parcela ou todas depois.':(f.vm==='total'?'O valor será dividido igualmente entre as parcelas.':'O valor digitado será cobrado em cada parcela.');
+    $s('#dica-n').textContent=f.modo==='rec'?'Cria o mesmo valor em cada mês (conta fixa, assinatura). Você pode editar uma parcela ou todas depois.':prevParc();
     $s('#dica-fatura').textContent='';
     if(cart){const c=cs.find(x=>x.nome===f.cartao);if(c){const m0=mesFatura($s('#f-data').value||hojeISO(),c);$s('#dica-fatura').textContent='Primeira fatura: '+nomeMes(m0)+' (vence dia '+c.vence+')';}}
     if(emp){const peg=f.sent==='peguei';$s('#emp-rot-quem').textContent=peg?'Com quem você pegou? (banco, pessoa)':'Para quem você emprestou?';$s('#emp-rot-din').textContent=peg?'Lançar também o dinheiro que entrou':'Lançar também o dinheiro que saiu';$$('#emp-sent .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.s===f.sent));calcParcela();}
     if(fin){$$('#fin-per .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.p===f.fper));$$('#fin-sis .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.sis===f.fsis));$s('#fin-bloco-parc').classList.toggle('oculto',f.fsis==='sac');resumoFin();}
   }
+  function prevParc(){
+    const v=lerValor($s('#f-valor').value),n=Math.max(2,Math.min(60,parseInt($s('#f-n').value,10)||2));
+    if(!v)return 'Digite o valor para ver o cálculo.';
+    if(f.vm==='total'){const b=Math.floor(cent(v)/n)/100;return 'Total '+fmt(v)+' dividido em '+n+'x de cerca de '+fmt(b)+'.';}
+    return n+'x de '+fmt(v)+' = total de '+fmt(cent(v)*n/100)+'.';
+  }
   montarCats();montarForma();montarQuem();
   $$('.tipo2 button',s).forEach(b=>b.onclick=()=>{f.tipo=b.dataset.t;if(f.tipo==='entrada'){f.cartao='';montarForma();const sal=cats().find(c=>c.nome==='Salário');if(sal)montarCats('Salário');}atualizar();});
   $$('#f-modo .chip',s).forEach(b=>b.onclick=()=>{f.modo=b.dataset.m;if(f.modo==='rec')$s('#f-n').value=12;else if(f.modo==='parc')$s('#f-n').value=2;atualizar();});
+  ['#f-valor','#f-n'].forEach(q=>$s(q).addEventListener('input',atualizar));
   $$('[data-vm]',s).forEach(b=>b.onclick=()=>{f.vm=b.dataset.vm;$$('[data-vm]',s).forEach(c=>c.classList.toggle('on',c===b));atualizar();});
   $$('#emp-sent .chip',s).forEach(b=>b.onclick=()=>{f.sent=b.dataset.s;atualizar();});
   ['#emp-valor','#emp-n','#emp-juros'].forEach(q=>$s(q).oninput=()=>{f.parcEditada=false;calcParcela();});
@@ -1819,6 +1826,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
