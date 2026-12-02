@@ -285,7 +285,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.13.0';
+const VERSAO_APP = '3.14.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -838,6 +838,7 @@ function telaCalendario(){
   else rot='Ano '+calData.slice(0,4);
   h+=`<div class="topo"><button class="btn-ic" data-cal-nav="-1" aria-label="Anterior">‹</button><div class="mes">${esc(rot)}</div><button class="btn-ic" data-cal-nav="1" aria-label="Próximo">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button></div>`;
   h+=`<div class="barra-visao"><div class="seg">${modos.map(m=>`<button class="${calModo===m[0]?'on':''}" data-cal-modo="${m[0]}">${m[1]}</button>`).join('')}</div><button class="btn sec peq" data-cal-hoje="1">Hoje</button></div>`;
+  h+=`<button class="btn sec" data-cal-resumo="1" style="width:100%;margin-bottom:10px">📋 Ver lançamentos ${({dia:'do dia',semana:'da semana',mes:'do mês',ano:'do ano'})[calModo]}</button>`;
   h+=`<div class="chips rolar" style="margin-bottom:10px">${[['todos','Todos'],['saidas','Saídas'],['entradas','Entradas'],['falta','Falta pagar'],['atrasadas','Atrasadas']].map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
   if(calModo==='dia'){
     h+=totaisPer(l.filter(x=>x.data===calData))+listaDoDia(calData);
@@ -872,6 +873,23 @@ function telaCalendario(){
     h+=`</div>`;
   }
   return h;
+}
+function periodoItens(modo,data){
+  const l=filtradosCal();let it,tit;
+  if(modo==='dia'){it=l.filter(x=>x.data===data);tit=capa(nomeDiaLongo(data));}
+  else if(modo==='semana'){const a=inicioSemana(data),b=addDias(a,6);it=l.filter(x=>x.data>=a&&x.data<=b);tit='Semana de '+dataCurta(a)+' a '+dataBR(b);}
+  else if(modo==='mes'){const ym=mesDe(data);it=l.filter(x=>x.data.slice(0,7)===ym);tit=capa(nomeMes(ym));}
+  else{const y=data.slice(0,4);it=l.filter(x=>x.data.slice(0,4)===y);tit='Ano '+y;}
+  return {it:it.sort((a,b)=>a.data.localeCompare(b.data)||a.desc.localeCompare(b.desc)),tit};
+}
+function abrirPeriodo(modo,data){
+  const {it,tit}=periodoItens(modo,data);
+  const mostrarDia=modo!=='dia';
+  const linhas=it.map(x=>{
+    let h=linhaMov(x).replace(/<button class="pil-btn"[^>]*>(.*?)<\/button>/,'$1').replace(/<button class="lixo"[^>]*>.*?<\/button>/,'');
+    return h;}).join('');
+  const s=sheet(tit,totaisPer(it)+(it.length?`<div style="max-height:52vh;overflow:auto;margin-top:6px">${linhas}</div>`:'<div class="vazio" style="padding:16px 4px">Nenhum lançamento neste período.</div>')+(filtroLista!=='todos'?'<div class="dica">Filtro ativo na tela do calendário: mostrando só parte dos lançamentos.</div>':''));
+  $$('[data-edit]',s).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
 }
 function barraVisao(){
   return `<div class="barra-visao"><div class="seg"><button class="${visaoLista==='lista'?'on':''}" data-visao="lista">📋 Lista</button><button class="${visaoLista==='cal'?'on':''}" data-visao="cal">📅 Calendário</button></div><button class="btn sec peq" data-relatorio="1">📄 PDF</button></div>`;
@@ -1159,12 +1177,13 @@ function ligarTela(){
   $$('[data-enviar]',c).forEach(b=>b.onclick=async()=>{const u=b.dataset.enviar;try{if(navigator.share)await navigator.share({title:'Contas de Casa',url:u});else{await navigator.clipboard.writeText(u);toast('Link copiado.');}}catch(e){}});
   $$('[data-visao]',c).forEach(b=>b.onclick=()=>{visaoLista=b.dataset.visao;render();});
   $$('[data-relatorio]',c).forEach(b=>b.onclick=abrirRelatorio);
-  $$('[data-cal-modo]',c).forEach(b=>b.onclick=()=>{calModo=b.dataset.calModo;render();});
+  $$('[data-cal-modo]',c).forEach(b=>b.onclick=()=>{calModo=b.dataset.calModo;render();abrirPeriodo(calModo,calData);});
   $$('[data-cal-nav]',c).forEach(b=>b.onclick=()=>{calNav(Number(b.dataset.calNav));render();});
   $$('[data-cal-hoje]',c).forEach(b=>b.onclick=()=>{calData=hojeISO();mes=mesDe(calData);render();});
-  $$('[data-cal-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calDia;render();});
-  $$('[data-cal-abrir-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calAbrirDia;calModo='dia';render();});
-  $$('[data-cal-ir]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calIr+'-01';mes=b.dataset.calIr;calModo='mes';render();});
+  $$('[data-cal-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calDia;render();abrirPeriodo('dia',calData);});
+  $$('[data-cal-abrir-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calAbrirDia;calModo='dia';render();abrirPeriodo('dia',calData);});
+  $$('[data-cal-ir]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calIr+'-01';mes=b.dataset.calIr;calModo='mes';render();abrirPeriodo('mes',calData);});
+  $$('[data-cal-resumo]',c).forEach(b=>b.onclick=()=>abrirPeriodo(calModo,calData));
   $$('[data-tema]',c).forEach(b=>b.onclick=()=>{guardar('cdc3_tema',b.dataset.tema);aplicarTema();render();});
   const bia=$('#btn-importar-antigo');if(bia)bia.onclick=abrirImportacao;
   const vm=$('#btn-voltar-mais');if(vm)vm.onclick=()=>{maisSub=null;render();};
@@ -1826,6 +1845,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
