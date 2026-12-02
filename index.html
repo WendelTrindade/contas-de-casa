@@ -280,7 +280,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.10.0';
+const VERSAO_APP = '3.11.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -973,6 +973,124 @@ function telaCartaoDetalhe(c){
 let maisSub=null;
 function baseLink(){return location.origin+location.pathname.replace(/index\.html$/,'');}
 function linkPara(ir,quem){return baseLink()+'?'+ir+(quem?'&quem='+encodeURIComponent(quem):'');}
+/* ---------- trazer os dados do sistema antigo ---------- */
+async function lerColecaoAntiga(nome){
+  if(TESTE){try{return (JSON.parse(ler('cdc_old_teste')||'{}')[nome])||[];}catch(e){return [];}}
+  const out=[];let tok='';
+  do{
+    const r=await fs('/'+nome+'?pageSize=300'+(tok?'&pageToken='+encodeURIComponent(tok):''));
+    if(r.status===404)return out;
+    if(!r.ok)throw await erroDe(r);
+    const d=await r.json();
+    (d.documents||[]).forEach(doc=>{const o=deCampos(doc);o.id=doc.name.split('/').pop();out.push(o);});
+    tok=d.nextPageToken||'';
+  }while(tok);
+  return out;
+}
+function fimCicloAntigo(compraISO,diaFecha){
+  const [y,m,d]=compraISO.split('-').map(Number);
+  const dia=Math.min(31,Math.max(1,parseInt(diaFecha,10)||1));
+  const ym=y+'-'+p2(m);
+  return dataNoMes(d<=dia?ym:addMes(ym,1),dia);
+}
+function converterAntigos(old){
+  const rs={ignorados:[],avisos:[],jaImportados:0,cats:[],pessoas:[],cartoes:[],metas:[],movs:[]};
+  const jaOrig=new Set(D.filter(x=>x.origemId).map(x=>x.origemId));
+  const cartLow=new Map(cartoes().filter(c=>!c.demo).map(c=>[c.nome.toLowerCase(),c]));
+  const idCartaoAntigo={};
+  (old.cartoes||[]).forEach(c=>{
+    const nome=String(c.nome||'').trim();if(!nome)return;
+    const antigo={fecha:Number(c.diaFechamento)||0,vence:Number(c.diaVencimento)||0};
+    idCartaoAntigo[nome.toLowerCase()]=c.id;
+    if(cartLow.has(nome.toLowerCase()))return;
+    if(!antigo.fecha||!antigo.vence)rs.avisos.push('O cartão '+nome+' estava sem dia de fechamento/vencimento. Coloquei 25 e 10; ajuste em Cartões.');
+    const o={kind:'cartao',nome,fecha:antigo.fecha||25,vence:antigo.vence||10,limite:Number(c.limite)||0,final:'',importado:true,origemId:'c:'+c.id};
+    rs.cartoes.push(o);cartLow.set(nome.toLowerCase(),o);
+  });
+  const catLow=new Set(cats().filter(c=>!c.demo).map(c=>c.nome.toLowerCase()));
+  const addCat=n=>{n=String(n||'').trim();if(!n||catLow.has(n.toLowerCase()))return;catLow.add(n.toLowerCase());rs.cats.push({kind:'cat',nome:n,limite:0,importado:true});};
+  (old.categorias||[]).forEach(c=>addCat(c.nome));
+  const pesLow=new Set(D.filter(x=>x.kind==='pessoa'&&!x.demo).map(x=>x.nome).concat(PESSOAS).map(p=>p.toLowerCase()));
+  const addPes=n=>{n=String(n||'').trim();if(!n||pesLow.has(n.toLowerCase()))return;pesLow.add(n.toLowerCase());rs.pessoas.push({kind:'pessoa',nome:n,importado:true});};
+  (old.pessoas||[]).forEach(p=>addPes(p.nome));
+  const metaLow=new Set(metas().filter(m=>!m.demo).map(m=>m.nome.toLowerCase()));
+  (old.metas||[]).forEach(m=>{const n=String(m.nome||'').trim();if(!n||metaLow.has(n.toLowerCase()))return;metaLow.add(n.toLowerCase());rs.metas.push({kind:'meta',nome:n,alvo:Number(m.alvo)||0,guardado:Number(m.guardado)||0,importado:true});});
+  const pag=old.pagamentosFatura||[];
+  const MAPA={dinheiro:'Dinheiro',debito:'Débito',pix:'Pix',cheque_especial:'Cheque especial',financiamento:'Financiamento',boleto:'Boleto'};
+  (old.lancamentos||[]).forEach(l=>{
+    if(l.v3===true)return;
+    if(jaOrig.has(l.id)){rs.jaImportados++;return;}
+    const val=Number(l.valor),data=String(l.dataVencimento||l.data||'');
+    if(!(val>0)||!/^\d{4}-\d{2}-\d{2}$/.test(data)){rs.ignorados.push((l.descricao||'(sem nome)')+' — dados incompletos');return;}
+    const sai=l.tipo!=='receita',fp=String(l.formaPagamento||'');
+    const desc=String(l.descricao||'').replace(/\s*\(parcela\s*\d+\s*\/\s*\d+\)\s*$/i,'').trim()||'Sem descrição';
+    const o={kind:'mov',tipo:sai?'saida':'entrada',desc,valor:Math.round(val*100)/100,cat:String(l.categoria||'Outros'),quem:String(l.pessoa||PESSOAS[0]),cartao:'',compra:'',data,mes:mesDe(data),pago:l.pago!==false,dataPag:String(l.dataPagamento||''),parcN:Number(l.parcelaAtual)||1,nParc:Number(l.parcelaTotal)||1,grupo:String(l.grupoParcelaId||''),forma:'',importado:true,origemId:l.id};
+    if(sai&&fp==='credito'){
+      const c=l.cartao?cartLow.get(String(l.cartao).toLowerCase()):null;
+      o.forma='Cartão';
+      if(c){
+        o.cartao=c.nome;o.compra=String(l.data||data);o.mes=mesFatura(o.compra,c);o.data=dataNoMes(o.mes,c.vence);
+        if(l.pago===false){
+          const fim=fimCicloAntigo(o.compra,c.fecha),cid=idCartaoAntigo[c.nome.toLowerCase()];
+          const p=pag.find(p=>p.cartaoId===cid&&p.cicloFim===fim);
+          if(p){o.pago=true;o.dataPag=String(p.dataPagamento||p.data||p.dataPag||'');}
+        }
+      }
+    }else if(sai){o.forma=MAPA[fp]||(fp?capa(fp.replace(/_/g,' ')):'');}
+    if(sai&&fp==='financiamento')o.origem='financiamento';
+    addCat(o.cat);addPes(o.quem);
+    rs.movs.push(o);
+  });
+  const outras=[['emprestimos','empréstimo'],['contasBancarias','conta bancária'],['contasChequeEspecial','conta de cheque especial']];
+  outras.forEach(([k,n])=>{if((old[k]||[]).length)rs.avisos.push('Havia '+old[k].length+' '+n+(old[k].length>1?'s':'')+' no sistema antigo. Isso não foi trazido; se precisar, lance de novo em Novo lançamento.');});
+  return rs;
+}
+async function abrirImportacao(){
+  toast('Procurando os dados antigos…');
+  const nomes=['lancamentos','cartoes','categorias','pessoas','metas','pagamentosFatura','emprestimos','contasBancarias','contasChequeEspecial'];
+  const old={};
+  try{for(const n of nomes)old[n]=await lerColecaoAntiga(n);}
+  catch(e){toast(e.message);return;}
+  old.lancamentos=old.lancamentos.filter(x=>x.v3!==true);
+  const r=converterAntigos(old);
+  const tem=r.movs.length||r.cartoes.length||r.metas.length;
+  if(!tem){
+    sheet('Dados do sistema antigo',`<div class="vazio">${r.jaImportados?'Os dados antigos já foram trazidos ('+r.jaImportados+' lançamentos). Não há nada novo.':'Não encontrei dados do sistema antigo.'}</div><div class="acoes"><button class="btn sec" onclick="fecharSheet()">Fechar</button></div>`);
+    return;
+  }
+  const ent=r.movs.filter(x=>x.tipo==='entrada'),sai=r.movs.filter(x=>x.tipo==='saida');
+  const datas=r.movs.map(x=>x.data).sort();
+  const demo=D.filter(x=>x.demo);
+  const s=sheet('Dados do sistema antigo',`
+    <div class="dica" style="margin:0 0 10px">Encontrei dados que ainda não estão no sistema novo. Nada do sistema antigo é apagado ou mudado: os dados são só <b>copiados</b>.</div>
+    <div class="det-grid">
+      <div><small>Lançamentos</small><b>${r.movs.length}</b></div>
+      <div><small>Período</small><b>${datas.length?dataBR(datas[0]).slice(3)+' a '+dataBR(datas[datas.length-1]).slice(3):'—'}</b></div>
+      <div><small>Entradas</small><b>${ent.length} · ${fmt(ent.reduce((t,x)=>t+x.valor,0))}</b></div>
+      <div><small>Saídas</small><b>${sai.length} · ${fmt(sai.reduce((t,x)=>t+x.valor,0))}</b></div>
+      <div><small>Cartões</small><b>${r.cartoes.length}</b></div>
+      <div><small>Metas</small><b>${r.metas.length}</b></div>
+      <div><small>Categorias novas</small><b>${r.cats.length}</b></div>
+      <div><small>Pessoas novas</small><b>${r.pessoas.length}</b></div>
+    </div>
+    ${r.jaImportados?`<div class="dica">${r.jaImportados} lançamentos já tinham sido trazidos antes e serão pulados.</div>`:''}
+    ${r.ignorados.length?`<div class="dica verm">${r.ignorados.length} lançamento(s) com dados incompletos serão pulados.</div>`:''}
+    ${r.avisos.map(a=>`<div class="dica">⚠️ ${esc(a)}</div>`).join('')}
+    ${demo.length?`<div class="dica">Os ${demo.length} dados de exemplo serão apagados antes, para não misturar com os seus.</div>`:''}
+    <div class="acoes"><button class="btn" id="i-ok">Trazer para o sistema novo</button><button class="btn sec" onclick="fecharSheet()">Cancelar</button></div>`);
+  $('#i-ok',s).onclick=async()=>{
+    const bt=$('#i-ok',s);bt.disabled=true;
+    try{
+      if(demo.length){bt.textContent='Limpando exemplos…';await emLotes(demo,x=>db.excluir(x.id),8);const ids=new Set(demo.map(x=>x.id));D=D.filter(x=>!ids.has(x.id));}
+      const todos=[].concat(r.cats,r.pessoas,r.cartoes,r.metas,r.movs);let feitos=0;
+      const novos=[];
+      await emLotes(todos,async o=>{novos.push(await db.criar(o));feitos++;if(feitos%10===0)bt.textContent='Trazendo… '+feitos+' de '+todos.length;},8);
+      D.push(...novos);
+      fecharSheet();render();toast(r.movs.length+' lançamentos trazidos.');
+    }catch(e){toast(e.message);bt.disabled=false;bt.textContent='Tentar de novo';}
+  };
+}
+
 function telaMais(){
   const ms=metas(),cs=cats();
   const totG=ms.reduce((t,m)=>t+m.guardado,0),totA=ms.reduce((t,m)=>t+m.alvo,0);
@@ -1004,6 +1122,7 @@ function telaMais(){
   }
   if(maisSub==='dados'){
     let h=voltar;
+    h+=`<div class="card"><h2>Dados do sistema antigo</h2><div class="dica" style="margin:0 0 10px">Traz para cá os lançamentos, cartões e metas que você tinha na versão anterior. Só copia: nada do sistema antigo é apagado. Dá para repetir sem duplicar.</div><button class="btn sec" id="btn-importar-antigo">Procurar dados antigos</button></div>`;
   h+=`<div class="card"><h2>Cópia de segurança</h2><div class="acoes" style="margin-top:0"><button class="btn sec" id="btn-exportar">Baixar cópia dos dados</button><button class="btn sec" id="btn-importar">Restaurar de uma cópia</button><input type="file" id="arq-importar" accept=".json,application/json" class="oculto"></div></div>`;
   h+=`<div class="card"><h2>Dados de exemplo</h2><div class="dica" style="margin:0 0 10px">Lança 7 meses de dados fictícios (salário, contas, mercado, cartão, parcelas) só para você ver como o sistema fica. Dá para remover depois sem mexer nos seus lançamentos.</div><div class="acoes" style="margin-top:0">${D.some(x=>x.demo)?'<button class="btn perigo" id="btn-rem-exemplo">Remover dados de exemplo</button>':'<button class="btn sec" id="btn-exemplo">Carregar dados de exemplo</button>'}</div></div>`;
     return h;
@@ -1036,6 +1155,7 @@ function ligarTela(){
   $$('[data-cal-abrir-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calAbrirDia;calModo='dia';render();});
   $$('[data-cal-ir]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calIr+'-01';mes=b.dataset.calIr;calModo='mes';render();});
   $$('[data-tema]',c).forEach(b=>b.onclick=()=>{guardar('cdc3_tema',b.dataset.tema);aplicarTema();render();});
+  const bia=$('#btn-importar-antigo');if(bia)bia.onclick=abrirImportacao;
   const vm=$('#btn-voltar-mais');if(vm)vm.onclick=()=>{maisSub=null;render();};
   $$('[data-ir-cartao]',c).forEach(e=>e.onclick=()=>{aba='cartoes';cartaoAberto=e.dataset.irCartao;render();});
   const ob=$('#btn-olho');if(ob)ob.onclick=()=>{ocultar=!ocultar;guardar('cdc3_ocultar',ocultar?'1':'0');render();};
@@ -1648,6 +1768,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
