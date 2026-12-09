@@ -288,7 +288,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.18.0';
+const VERSAO_APP = '3.19.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -407,13 +407,13 @@ let aba='resumo';
 let mes=mesDe(hojeISO());
 let filtroLista='todos', busca='';
 const movsRaw=()=>D.filter(x=>x.kind==='mov');
-const ehCE=x=>x.tipo==='saida'&&x.forma==='Cheque especial';
-const movs=()=>{const hm=hojeISO().slice(0,7);return movsRaw().map(x=>(ehCE(x)&&!x.pago&&x.mes<hm)?Object.assign({},x,{veioDe:x.mes,mes:hm,data:hm+'-01'}):x);};
-const contasCE=()=>D.filter(x=>x.kind==='conta').sort((a,b)=>a.nome.localeCompare(b.nome));
-function itensCE(c){const cs=contasCE();return movs().filter(x=>ehCE(x)&&!x.pago&&((x.conta||'')===c.nome||(!x.conta&&cs[0]&&cs[0].id===c.id)));}
-function usoCE(c){return itensCE(c).reduce((t,x)=>t+x.valor,0);}
+const movs=movsRaw;
 const cartoes=()=>D.filter(x=>x.kind==='cartao').sort((a,b)=>a.nome.localeCompare(b.nome));
 const cats=()=>D.filter(x=>x.kind==='cat').sort((a,b)=>a.nome.localeCompare(b.nome));
+const contasCE=()=>D.filter(x=>x.kind==='conta').sort((a,b)=>a.nome.localeCompare(b.nome));
+function itensConta(c){return movsRaw().filter(x=>x.pago&&x.conta===c.nome&&(x.dataPag||x.data)>=(c.saldoData||'0000-00-00'));}
+function saldoConta(c){return Math.round(((c.saldoIni||0)+itensConta(c).reduce((t,x)=>t+(x.tipo==='entrada'?x.valor:-x.valor),0))*100)/100;}
+function optsConta(sel){return '<option value="">Nenhuma (dinheiro / outra)</option>'+contasCE().map(c=>`<option value="${esc(c.nome)}" ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
 const metas=()=>D.filter(x=>x.kind==='meta');
 async function recarregar(){D=await db.listar();}
 async function garantirCategorias(){
@@ -515,7 +515,7 @@ function topoMes(){
 function linhaMov(x){
   const sai=x.tipo==='saida',st=situacao(x);
   const pil=st.pago?`<span class="pilula ok">${st.txt}</span>`:`<span class="pilula ${st.cls}">${st.txt}</span>`;
-  const parc=(x.nParc>1?` · ${x.parcN}/${x.nParc}`:'')+(x.veioDe?` · ↪ veio de ${esc(mesCurto(x.veioDe))}`:'');
+  const parc=x.nParc>1?` · ${x.parcN}/${x.nParc}`:'';
   const sub=[esc(dataCurta(x.data)),esc(x.cat),x.cartao?(bolinhaCartao(x.cartao)+esc(x.cartao)):(x.tipo==='saida'&&x.forma?esc(x.forma):''),esc(x.quem)].filter(Boolean).join(' · ');
   return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div><button class="lixo" data-excluir="${esc(x.id)}" aria-label="Excluir lançamento" title="Excluir">🗑️</button></div>`;
 }
@@ -1137,29 +1137,39 @@ async function abrirImportacao(){
 }
 
 function resumoCE(){
-  const cc=contasCE();if(!cc.length)return 'Controle o limite e o que está devendo';
-  const us=cc.reduce((t,c)=>t+usoCE(c),0),lim=cc.reduce((t,c)=>t+(c.limite||0),0);
-  return us>0?('Devendo '+fmt(us)+(lim>0?' de '+fmt(lim):'')):'Nada em uso';
+  const cc=contasCE();if(!cc.length)return 'Saldo de cada conta e uso do limite';
+  const sd=cc.map(saldoConta),tot=sd.reduce((t,v)=>t+v,0),neg=sd.reduce((t,v)=>t+Math.max(0,-v),0);
+  return 'Saldo total '+fmt(tot)+(neg>0?' · cheque especial '+fmt(neg):'');
 }
 function cardCE(){
-  const cc=contasCE().filter(c=>usoCE(c)>0);if(!cc.length)return '';
-  return cc.map(c=>{const us=usoCE(c),pc=c.limite>0?Math.min(100,us/c.limite*100):0;
-    return `<div class="card" data-ir-ce="1" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b>🏦 ${esc(c.nome)}</b><span class="verm"><b>${fmt(us)}</b>${c.limite>0?' de '+fmt(c.limite):''}</span></div>${c.limite>0?`<div class="barra"><i style="width:${pc}%${pc>=80?';background:var(--c-verm)':''}"></i></div>`:''}<div class="dica">Cheque especial em aberto · toque para ver</div></div>`;}).join('');
+  const cc=contasCE();if(!cc.length)return '';
+  const sd=cc.map(saldoConta),tot=sd.reduce((t,v)=>t+v,0);
+  return `<div class="card" data-ir-ce="1" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><b>🏦 Minhas contas</b><b class="${tot<0?'verm':'verde'}">${fmt(tot)}</b></div>${cc.map((c,i)=>{const sl=sd[i],uso=Math.max(0,-sl);return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${esc(c.nome)}${uso>0?' <small class="verm">· cheque especial</small>':''}</span><b class="${sl<0?'verm':''}">${fmt(sl)}</b></div>`;}).join('')}</div>`;
 }
 function formConta(id){
   const c=id?D.find(d=>d.id===id):null;
-  const s=sheet(c?'Editar conta':'Conta com cheque especial',`
+  const atual=c?saldoConta(c):0;
+  const s=sheet(c?'Editar conta':'Nova conta',`
     <label class="rot">Nome da conta</label><input id="cc-nome" value="${esc(c?c.nome:'')}" placeholder="Ex.: Caixa, Itaú">
-    <label class="rot">Limite do cheque especial</label><input id="cc-lim" inputmode="decimal" value="${c&&c.limite?String(c.limite).replace('.',','):''}" placeholder="0,00">
+    <label class="rot">${c?'Saldo da conta hoje':'Saldo da conta hoje (use o sinal de menos se estiver no cheque especial)'}</label><input id="cc-saldo" inputmode="decimal" value="${c?String(atual.toFixed(2)).replace('.',','):''}" placeholder="0,00">
+    <div class="dica">${c?'Se o saldo real do banco for diferente, digite o valor certo aqui que o app ajusta.':'A partir de hoje o app soma e subtrai os lançamentos pagos desta conta.'}</div>
+    <label class="rot">Limite do cheque especial (opcional)</label><input id="cc-lim" inputmode="decimal" value="${c&&c.limite?String(c.limite).replace('.',','):''}" placeholder="0,00">
     <div class="acoes"><button class="btn" id="cc-ok">Salvar</button>${c?'<button class="btn perigo" id="cc-del">Excluir conta</button>':''}</div>`);
   $('#cc-ok',s).onclick=()=>agir(async()=>{
     const nome=$('#cc-nome',s).value.trim(),lim=lerValor($('#cc-lim',s).value)||0;
+    const txt=$('#cc-saldo',s).value.trim().replace(/[R$\s]/g,'');
+    let desejado=txt===''?0:lerValor(txt.replace(/^[-−]/,''));if(!isFinite(desejado))throw new Error('Saldo inválido.');
+    if(/^[-−]/.test(txt))desejado=-desejado;
     if(!nome)throw new Error('Informe o nome da conta.');
-    if(c){const n=Object.assign({},c,{nome,limite:lim});await db.atualizar(n);Object.assign(c,n);}
-    else D.push(await db.criar({kind:'conta',nome,limite:lim}));
+    if(D.some(x=>x.kind==='conta'&&x.id!==(c&&c.id)&&x.nome.toLowerCase()===nome.toLowerCase()))throw new Error('Já existe uma conta com esse nome.');
+    if(c){
+      const velho=c.nome,n=Object.assign({},c,{nome,limite:lim,saldoIni:Math.round(((c.saldoIni||0)+(desejado-atual))*100)/100});
+      await db.atualizar(n);Object.assign(c,n);
+      if(velho!==nome){const lig=movsRaw().filter(x=>x.conta===velho);await emLotes(lig,async x=>{const m=Object.assign({},x,{conta:nome});await db.atualizar(m);Object.assign(x,m);},8);}
+    }else D.push(await db.criar({kind:'conta',nome,limite:lim,saldoIni:Math.round(desejado*100)/100,saldoData:hojeISO()}));
     fecharSheet();render();
   },'Conta salva.');
-  const dl=$('#cc-del',s);if(dl)dl.onclick=()=>{if(!confirm('Excluir esta conta? Os lançamentos continuam, só some o limite.'))return;agir(async()=>{await db.excluir(c.id);D=D.filter(x=>x.id!==c.id);fecharSheet();render();},'Conta excluída.');};
+  const dl=$('#cc-del',s);if(dl)dl.onclick=()=>{if(!confirm('Excluir esta conta? Os lançamentos continuam, só some o saldo.'))return;agir(async()=>{await db.excluir(c.id);D=D.filter(x=>x.id!==c.id);fecharSheet();render();},'Conta excluída.');};
 }
 function telaMais(){
   const ms=metas(),cs=cats();
@@ -1179,18 +1189,24 @@ function telaMais(){
   if(maisSub==='ce'){
     let h=voltar;
     const cc=contasCE();
-    if(!cc.length)h+=`<div class="card"><h2>Cheque especial</h2><div class="dica" style="margin:0 0 10px">Cadastre a conta e o limite do cheque especial. Cada vez que você usar, lance em <b>Novo lançamento › Saiu › 🏦 Cheque especial</b>. O que não for pago dentro do mês passa sozinho para o mês seguinte, até você pagar.</div></div>`;
+    if(!cc.length)h+=`<div class="card"><h2>Contas e cheque especial</h2><div class="dica" style="margin:0 0 10px">Cadastre suas contas com o saldo de hoje e o limite do cheque especial. Em cada lançamento você escolhe de qual conta saiu (ou entrou) o dinheiro; o app abate do saldo. Se a conta ficar sem saldo, ela passa a usar o cheque especial e o saldo fica negativo.</div></div>`;
+    else{
+      const sd=cc.map(saldoConta),tot=sd.reduce((t,v)=>t+v,0),neg=sd.reduce((t,v)=>t+Math.max(0,-v),0);
+      h+=`<div class="card"><h2>Todas as contas</h2><div class="num3" style="grid-template-columns:1fr 1fr"><div><small>Saldo total</small><b class="${tot<0?'verm':'verde'}">${fmt(tot)}</b></div><div><small>Usando do cheque especial</small><b class="${neg>0?'verm':''}">${fmt(neg)}</b></div></div></div>`;
+    }
     cc.forEach(c=>{
-      const it=itensCE(c).sort((a,b)=>(a.veioDe||a.mes).localeCompare(b.veioDe||b.mes)||a.data.localeCompare(b.data));
-      const us=it.reduce((t,x)=>t+x.valor,0),pc=c.limite>0?Math.min(100,us/c.limite*100):0,disp=Math.max(0,c.limite-us);
-      h+=`<div class="card"><h2>🏦 ${esc(c.nome)}</h2>`;
-      h+=c.limite>0?`<div class="num3"><div><small>Limite</small><b>${fmt(c.limite)}</b></div><div><small>Usado</small><b class="verm">${fmt(us)}</b></div><div><small>Disponível</small><b>${fmt(disp)}</b></div></div><div class="barra"><i style="width:${pc}%${pc>=80?';background:var(--c-verm)':''}"></i></div>`:`<div class="num3" style="grid-template-columns:1fr"><div><small>Devendo</small><b class="verm">${fmt(us)}</b></div></div><div class="dica">Defina o limite para acompanhar o quanto ainda dá para usar.</div>`;
-      if(c.limite>0&&us>c.limite)h+=`<div class="dica" style="color:var(--c-verm);font-weight:700">⚠️ Passou do limite em ${fmt(us-c.limite)}.</div>`;
-      else if(pc>=80)h+=`<div class="dica" style="color:var(--c-verm);font-weight:700">⚠️ Já usou ${Math.round(pc)}% do limite.</div>`;
-      h+=it.length?`<div style="margin-top:8px">${it.map(x=>linhaMov(x)).join('')}</div><div class="dica">O que está em aberto vai aparecendo no mês seguinte até ser pago. Toque num item para pagar.</div>`:`<div class="vazio">Nenhum uso em aberto.</div>`;
-      h+=`<div class="acoes"><button class="btn" data-ce-uso="${esc(c.nome)}">+ Novo uso</button><button class="btn sec" data-edit-conta="${esc(c.id)}">Editar conta</button></div></div>`;
+      const sl=saldoConta(c),uso=Math.max(0,-sl),lim=c.limite||0,disp=Math.max(0,lim-uso),pc=lim>0?Math.min(100,uso/lim*100):0;
+      const it=itensConta(c).sort((a,b)=>(b.dataPag||b.data).localeCompare(a.dataPag||a.data)).slice(0,8);
+      h+=`<div class="card"><h2>🏦 ${esc(c.nome)}</h2><div class="num3" style="grid-template-columns:1fr"><div><small>Saldo</small><b class="${sl<0?'verm':'verde'}" style="font-size:26px">${fmt(sl)}</b></div></div>`;
+      if(uso>0){
+        h+=lim>0?`<div class="dica" style="margin-top:8px"><b>Usando ${fmt(uso)} do cheque especial</b> · limite ${fmt(lim)} · ainda dá para usar ${fmt(disp)}</div><div class="barra"><i style="width:${pc}%${pc>=80?';background:var(--c-verm)':''}"></i></div>`:`<div class="dica" style="margin-top:8px"><b>Saldo negativo.</b> Cadastre o limite do cheque especial em Editar conta.</div>`;
+        if(lim>0&&uso>lim)h+=`<div class="dica" style="color:var(--c-verm);font-weight:700">⚠️ Passou do limite em ${fmt(uso-lim)}.</div>`;
+        else if(pc>=80)h+=`<div class="dica" style="color:var(--c-verm);font-weight:700">⚠️ Já usou ${Math.round(pc)}% do limite.</div>`;
+      }else if(lim>0)h+=`<div class="dica" style="margin-top:8px">Cheque especial: limite de ${fmt(lim)}, sem uso.</div>`;
+      h+=it.length?`<div style="margin-top:8px"><div class="dica" style="margin:0">Últimas movimentações</div>${it.map(x=>linhaMov(x)).join('')}</div>`:`<div class="vazio">Nenhuma movimentação nesta conta ainda.</div>`;
+      h+=`<div class="acoes"><button class="btn sec" data-edit-conta="${esc(c.id)}">Editar / ajustar saldo</button></div></div>`;
     });
-    h+=`<button class="btn sec" data-nova-conta="1">+ Cadastrar conta com cheque especial</button>`;
+    h+=`<button class="btn sec" data-nova-conta="1">+ Cadastrar conta</button>`;
     return h;
   }
   if(maisSub==='cats'){
@@ -1217,7 +1233,7 @@ function telaMais(){
   let h=`<div class="topo"><div class="mes" style="text-align:left">Mais</div></div>`;
   h+=`<div class="card menu-mais">
     <button class="item" data-mais="metas"><span class="ic">🎯</span><span class="tx"><b>Metas de economia</b><span>${ms.length?ms.length+' meta'+(ms.length>1?'s':'')+' · guardado '+fmt(totG)+' de '+fmt(totA):'Nenhuma meta ainda'}</span></span><span class="seta">›</span></button>
-    <button class="item" data-mais="ce"><span class="ic">🏦</span><span class="tx"><b>Cheque especial</b><span>${resumoCE()}</span></span><span class="seta">›</span></button>
+    <button class="item" data-mais="ce"><span class="ic">🏦</span><span class="tx"><b>Contas e cheque especial</b><span>${resumoCE()}</span></span><span class="seta">›</span></button>
     <button class="item" data-mais="cats"><span class="ic">🏷️</span><span class="tx"><b>Categorias e limites</b><span>${cs.length} categorias · ${nLim} com limite</span></span><span class="seta">›</span></button>
     <button class="item" data-mais="links"><span class="ic">🔗</span><span class="tx"><b>Links de acesso</b><span>Um link por pessoa para lançar compras direto</span></span><span class="seta">›</span></button>
     <button class="item" data-mais="dados"><span class="ic">💾</span><span class="tx"><b>Cópia de segurança e exemplo</b><span>Baixar, restaurar ou carregar dados fictícios</span></span><span class="seta">›</span></button>
@@ -1234,7 +1250,6 @@ function ligarTela(){
   $$('[data-mais]',c).forEach(b=>b.onclick=()=>{maisSub=b.dataset.mais;render();window.scrollTo(0,0);});
   $$('[data-nova-conta]',c).forEach(b=>b.onclick=()=>formConta());
   $$('[data-edit-conta]',c).forEach(b=>b.onclick=()=>formConta(b.dataset.editConta));
-  $$('[data-ce-uso]',c).forEach(b=>b.onclick=()=>{novoLancamento();const alvo=[...document.querySelectorAll('#f-forma [data-ce]')].find(e=>e.dataset.ce===b.dataset.ceUso);if(alvo)alvo.click();});
   $$('[data-ir-ce]',c).forEach(b=>b.onclick=()=>{aba='mais';maisSub='ce';render();window.scrollTo(0,0);});
   $$('[data-copiar]',c).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copiar);toast('Link copiado.');}catch(e){prompt('Copie o link:',b.dataset.copiar);}});
   $$('[data-enviar]',c).forEach(b=>b.onclick=async()=>{const u=b.dataset.enviar;try{if(navigator.share)await navigator.share({title:'Contas de Casa',url:u});else{await navigator.clipboard.writeText(u);toast('Link copiado.');}}catch(e){}});
@@ -1316,7 +1331,7 @@ async function emLotes(arr,fn,tam){tam=tam||8;for(let i=0;i<arr.length;i+=tam)aw
 function pessoas(){const extra=D.filter(x=>x.kind==='pessoa').map(x=>x.nome);return Array.from(new Set(PESSOAS.concat(extra)));}
 function novoLancamento(){
   let cs=cartoes();
-  const f={tipo:'saida',modo:'uma',cartao:'',forma:'Pix',quem:ler('cdc3_quem')||PESSOAS[0],vm:'parcela',sent:'peguei',parcEditada:false,fper:'mes',fsis:'price',finEdit:false};
+  const f={tipo:'saida',modo:'uma',cartao:'',forma:'Pix',quem:ler('cdc3_quem')||PESSOAS[0],vm:'parcela',conta:ler('cdc3_conta')||'',sent:'peguei',parcEditada:false,fper:'mes',fsis:'price',finEdit:false};
   const s=sheet('Novo lançamento',`
     <div class="tipo2 tipo3"><button class="s on" data-t="saida">Saiu</button><button class="e" data-t="entrada">Entrou</button><button class="emp" data-t="emp">Empréstimo</button><button class="fin" data-t="fin">Financiamento</button></div>
 
@@ -1326,6 +1341,7 @@ function novoLancamento(){
       <label class="rot">Categoria</label>
       <div class="com-mais"><select id="f-cat"></select><button type="button" class="btn-mais" id="mais-cat" aria-label="Nova categoria">+</button></div>
       <div class="inline-novo oculto" id="novo-cat"><input id="nc-nome" placeholder="Nome da nova categoria"><button type="button" class="btn peq" id="nc-ok">Adicionar</button></div>
+      <div id="bloco-conta" class="oculto"><label class="rot">De qual conta?</label><div class="chips" id="f-conta"></div></div>
       <div id="bloco-forma"><label class="rot">Como pagou?</label><div class="chips" id="f-forma"></div>
         <div class="inline-novo oculto" id="novo-cartao"><input id="nk-nome" placeholder="Nome do cartão"><input id="nk-fecha" type="number" min="1" max="28" placeholder="Dia que fecha" inputmode="numeric"><input id="nk-vence" type="number" min="1" max="28" placeholder="Dia que vence" inputmode="numeric"><button type="button" class="btn peq" id="nk-ok">Adicionar cartão</button></div>
       </div>
@@ -1373,16 +1389,19 @@ function novoLancamento(){
   const $s=q=>$(q,s);
   const catPadrao=()=>$s('#f-cat').value;
   function montarCats(sel){$s('#f-cat').innerHTML=cats().map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
-  function ceChips(){
-    const cc=contasCE();const lista=cc.length?cc.map(c=>c.nome):[''];
-    return lista.map(n=>`<button type="button" class="chip ${f.forma==='Cheque especial'&&(f.conta||'')===n?'on':''}" data-ce="${esc(n)}">🏦 ${n?esc(n)+' · ':''}Cheque especial</button>`).join('');
+  function montarConta(){
+    const cc=contasCE(),bl=$s('#bloco-conta');
+    if(!cc.length){bl.classList.add('oculto');return;}
+    bl.classList.toggle('oculto',!!f.cartao);
+    $s('#f-conta').innerHTML=cc.map(c=>`<button type="button" class="chip ${f.conta===c.nome?'on':''}" data-co="${esc(c.nome)}">🏦 ${esc(c.nome)}</button>`).join('')+`<button type="button" class="chip ${f.conta===''?'on':''}" data-co="">Nenhuma</button>`;
+    $$('#f-conta [data-co]',s).forEach(b=>b.onclick=()=>{f.conta=b.dataset.co;guardar('cdc3_conta',f.conta);montarConta();});
   }
   function montarForma(){
+    setTimeout(()=>{try{montarConta();}catch(e){}},0);
     const FORMAS=['Pix','Dinheiro','Débito','Boleto'];
-    $s('#f-forma').innerHTML=FORMAS.map(fp=>`<button type="button" class="chip ${f.cartao===''&&f.forma===fp?'on':''}" data-f="${fp}">${fp}</button>`).join('')+cs.map(c=>`<button type="button" class="chip ${f.cartao===c.nome?'on':''}" data-c="${esc(c.nome)}">${bolinhaCartao(c)}${esc(c.nome)}</button>`).join('')+ceChips()+`<button type="button" class="chip add" id="chip-novo-cartao">+ Novo cartão</button>`;
+    $s('#f-forma').innerHTML=FORMAS.map(fp=>`<button type="button" class="chip ${f.cartao===''&&f.forma===fp?'on':''}" data-f="${fp}">${fp}</button>`).join('')+cs.map(c=>`<button type="button" class="chip ${f.cartao===c.nome?'on':''}" data-c="${esc(c.nome)}">${bolinhaCartao(c)}${esc(c.nome)}</button>`).join('')+`<button type="button" class="chip add" id="chip-novo-cartao">+ Novo cartão</button>`;
     $$('#f-forma [data-f]',s).forEach(b=>b.onclick=()=>{f.cartao='';f.forma=b.dataset.f;montarForma();atualizar();});
     $$('#f-forma [data-c]',s).forEach(b=>b.onclick=()=>{f.cartao=b.dataset.c;f.forma='Cartão';montarForma();atualizar();});
-    $$('#f-forma [data-ce]',s).forEach(b=>b.onclick=()=>{f.cartao='';f.forma='Cheque especial';f.conta=b.dataset.ce;const pg=$s('#f-pago');if(pg)pg.checked=false;montarForma();atualizar();});
     $s('#chip-novo-cartao').onclick=()=>$s('#novo-cartao').classList.toggle('oculto');
   }
   function montarQuem(){
@@ -1535,15 +1554,14 @@ function novoLancamento(){
         const m0=mesFatura(data,cart);
         for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:'saida',forma:'Cartão',desc,valor:val(i),cat,quem:f.quem,cartao:cart.nome,compra:data,data:dataNoMes(mi,cart.vence),mes:mi,pago:false,dataPag:'',parcN:i+1,nParc:n,grupo});}
       }else{
-        const pago=(f.tipo==='saida'&&f.forma==='Cheque especial')?false:$s('#f-pago').checked,m0=mesDe(data),dia=parseInt(data.slice(8,10),10);
-        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:(f.tipo==='saida'&&f.forma==='Cheque especial')?(f.conta||''):'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo});}
+        const pago=$s('#f-pago').checked,m0=mesDe(data),dia=parseInt(data.slice(8,10),10);
+        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:f.conta||'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo});}
       }
     }
     btn.disabled=true;btn.textContent='Salvando…';
     try{let feitos=0;await emLotes(lista,async o=>{D.push(await db.criar(o));feitos++;if(lista.length>20)btn.textContent='Salvando '+feitos+' de '+lista.length+'…';});}catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
     fecharSheet();
     mes=lista[lista.length>1&&lista[0].origem==='emprestimo'?0:0].mes;
-    {const hm=hojeISO().slice(0,7);if(lista[0].forma==='Cheque especial'&&!lista[0].pago&&mes<hm)mes=hm;}
     toast(lista.length>1?lista.length+' lançamentos criados.':'Lançado!');
     render();
   });
@@ -1567,6 +1585,7 @@ function abrirEdicao(id){
     <label class="rot">Categoria</label><select id="e-cat">${cats().map(c=>`<option ${c.nome===x.cat?'selected':''}>${esc(c.nome)}</option>`).join('')}${cats().some(c=>c.nome===x.cat)?'':`<option selected>${esc(x.cat)}</option>`}</select>
     ${(x.origem==='financiamento'&&x.amortParc!==undefined)?`<div class="dica">Nesta parcela: amortização ${fmt(x.amortParc)} · juros ${fmt(x.jurosParc)}${x.valor-x.amortParc-x.jurosParc>0.009?' · seguro/taxas '+fmt(x.valor-x.amortParc-x.jurosParc):''}</div>`:''}
     ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data (vencimento)</label><input id="e-data" type="date" value="${esc(x.data)}">${serie?'<div class="dica">Nas outras parcelas muda só o dia do mês.</div>':''}`}
+    ${(!cart&&contasCE().length)?`<label class="rot">Conta</label><select id="e-conta">${optsConta(x.conta||'')}</select>`:''}
     <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
     <label class="rot">Quem</label><select id="e-quem">${pessoas().map(p=>`<option ${p===x.quem?'selected':''}>${esc(p)}</option>`).join('')}${pessoas().includes(x.quem)?'':`<option selected>${esc(x.quem)}</option>`}</select>
     <div class="acoes">
@@ -1589,6 +1608,7 @@ function abrirEdicao(id){
     if(alvos.length>1&&!confirm('Aplicar a mudança em '+alvos.length+' lançamentos?'))return;
     for(const a of alvos){
       const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem});
+      if($s('#e-conta'))n.conta=$s('#e-conta').value;
       if(a.id===x.id){
         if(pg!==!!x.pago){n.pago=pg;n.dataPag=pg?hojeISO():'';}
         if(!cart){n.data=novaData;n.mes=mesDe(novaData);}
@@ -1613,6 +1633,7 @@ function abrirPagamento(x){
     <label class="rot">Juros / multa (se houver)</label><input id="p-juros" inputmode="decimal" placeholder="0,00">
     <div class="dica">O juros é lançado à parte, como uma despesa "Juros e multas", e não muda o valor da conta.</div>
     <label class="rot">Data do pagamento</label><input id="p-data" type="date" value="${hojeISO()}">
+    ${contasCE().length?`<label class="rot">Pagar com qual conta?</label><select id="p-conta">${optsConta(x.conta||ler('cdc3_conta')||'')}</select><div class="dica">O valor sai do saldo dessa conta. Se não tiver saldo, ela usa o cheque especial.</div>`:''}
     <div class="card" style="margin-top:14px;text-align:center"><div class="dica">Total que sai do seu bolso</div><div id="p-total" style="font-size:22px;font-weight:800"></div></div>
     <div class="acoes"><button class="btn" id="p-ok">Confirmar pagamento</button></div>`);
   const tot=()=>{const v=lerValor($('#p-valor',s).value)||0,j=lerValor($('#p-juros',s).value)||0;$('#p-total',s).textContent=fmt(v+j);};
@@ -1621,20 +1642,21 @@ function abrirPagamento(x){
     const v=lerValor($('#p-valor',s).value);
     let j=lerValor($('#p-juros',s).value);if(!isFinite(j))j=0;
     const dp=$('#p-data',s).value||hojeISO();
+    const conta=$('#p-conta',s)?$('#p-conta',s).value:'';if($('#p-conta',s))guardar('cdc3_conta',conta);
     if(!(v>0)){toast('Digite o valor pago.');return;}
     if(v>x.valor+0.004){toast('O valor passou da conta. O que passou é juros: use o campo de juros.');return;}
     if(j<0){toast('Juros inválido.');return;}
     const btn=$('#p-ok',s);btn.disabled=true;
     try{
       if(v<x.valor-0.004){
-        D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));
+        D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));
         const n=Object.assign({},x,{valor:Math.round((x.valor-v)*100)/100});await db.atualizar(n);Object.assign(x,n);
       }else{
-        const n=Object.assign({},x,{pago:true,dataPag:dp});await db.atualizar(n);Object.assign(x,n);
+        const n=Object.assign({},x,{pago:true,dataPag:dp,conta});await db.atualizar(n);Object.assign(x,n);
       }
       if(j>0){
         await garantirCat('Juros e multas');
-        D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — '+x.desc,valor:j,cat:'Juros e multas',quem:x.quem,cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));
+        D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — '+x.desc,valor:j,cat:'Juros e multas',quem:x.quem,cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));
       }
     }catch(e){btn.disabled=false;throw e;}
     fecharSheet();render();
@@ -1654,12 +1676,14 @@ function pagarFatura(cid){
   const s=sheet('Pagar fatura',`<div class="dica" style="margin:4px 0 0"><b>${esc(c.nome)}</b> — fatura de ${esc(nomeMes(mes))}: ${fmt(tot)}</div>
     <label class="rot">Juros / multa / encargos (se houver)</label><input id="f-juros" inputmode="decimal" placeholder="0,00">
     <label class="rot">Data do pagamento</label><input id="f-dpag" type="date" value="${hojeISO()}">
+    ${contasCE().length?`<label class="rot">Pagar com qual conta?</label><select id="f-conta2">${optsConta(ler('cdc3_conta')||'')}</select>`:''}
     <div class="acoes"><button class="btn" id="f-ok">Confirmar pagamento da fatura</button></div>`);
   $('#f-ok',s).onclick=()=>agir(async()=>{
     let j=lerValor($('#f-juros',s).value);if(!isFinite(j)||j<0)j=0;
     const dp=$('#f-dpag',s).value||hojeISO();
-    for(const x of itens){const n=Object.assign({},x,{pago:true,dataPag:dp});await db.atualizar(n);Object.assign(x,n);}
-    if(j>0){await garantirCat('Juros e multas');D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — fatura '+c.nome,valor:j,cat:'Juros e multas',quem:PESSOAS[0],cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,parcN:1,nParc:1,grupo:''}));}
+    const conta=$('#f-conta2',s)?$('#f-conta2',s).value:'';if($('#f-conta2',s))guardar('cdc3_conta',conta);
+    for(const x of itens){const n=Object.assign({},x,{pago:true,dataPag:dp,conta});await db.atualizar(n);Object.assign(x,n);}
+    if(j>0){await garantirCat('Juros e multas');D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — fatura '+c.nome,valor:j,cat:'Juros e multas',quem:PESSOAS[0],cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));}
     fecharSheet();render();
   },'Fatura paga.');
 }
@@ -1928,6 +1952,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
