@@ -48,6 +48,7 @@ label.rot{display:block;font-size:13px;font-weight:600;color:var(--suave);margin
 main{max-width:760px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 120px calc(16px + env(safe-area-inset-left))}
 .topo{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
 .topo .mes{flex:1;text-align:center;font-weight:700;font-size:18px}
+.btn-sair-topo{width:40px!important}
 .btn-ic{width:44px;height:44px;border-radius:14px;background:var(--cartao);box-shadow:var(--sombra);font-size:20px;display:flex;align-items:center;justify-content:center}
 .card{background:var(--cartao);border-radius:var(--raio);padding:16px;box-shadow:var(--sombra);margin-bottom:12px}
 .dois{display:block}.dois .col{min-width:0}
@@ -272,6 +273,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
     <button class="item" data-aba="cartoes"><span>💳</span> Cartões</button>
     <button class="item" data-aba="mais"><span>⚙️</span> Mais</button>
     <button class="btn novo" data-novo="1">+ Novo lançamento</button>
+    <button class="item" data-sair="1"><span>🚪</span> Sair</button>
     <button class="item" data-instalar="1" id="btn-inst-lat"><span>📲</span> Instalar app</button>
     <button class="item btn-tema" data-alt-tema="1" title="Trocar entre automático, claro e escuro"><span class="ic-tema">🌓</span> <span class="rot-tema">Tema: automático</span></button>
   </aside>
@@ -289,7 +291,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.22.0';
+const VERSAO_APP = '3.23.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -351,7 +353,7 @@ function alternarTema(){const t=temaAtual();const n=t==='auto'?'claro':t==='clar
     });
   }).observe(document.body,{childList:true,subtree:true});
 })();
-document.addEventListener('click',e=>{if(e.target.closest('[data-alt-tema]'))alternarTema();if(e.target.closest('[data-instalar]'))instalarApp();});
+document.addEventListener('click',e=>{if(e.target.closest('[data-sair]'))sair();if(e.target.closest('[data-alt-tema]'))alternarTema();if(e.target.closest('[data-instalar]'))instalarApp();});
 aplicarTema();atualizarBotoesTema();
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',aplicarTema);}catch(e){}
 
@@ -544,7 +546,7 @@ function render(){
   window.scrollTo(0,0);
 }
 function topoMes(){
-  return `<div class="topo"><button class="btn-ic" data-mes="-1" aria-label="Mês anterior">‹</button><div class="mes">${esc(nomeMes(mes).replace(/^./,c=>c.toUpperCase()))}</div><button class="btn-ic" data-mes="1" aria-label="Próximo mês">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button></div>`;
+  return `<div class="topo"><button class="btn-ic" data-mes="-1" aria-label="Mês anterior">‹</button><div class="mes">${esc(nomeMes(mes).replace(/^./,c=>c.toUpperCase()))}</div><button class="btn-ic" data-mes="1" aria-label="Próximo mês">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button><button class="btn-ic btn-sair-topo" data-sair="1" aria-label="Sair do sistema" title="Sair">🚪</button></div>`;
 }
 function linhaMov(x){
   const sai=x.tipo==='saida',st=situacao(x);
@@ -887,7 +889,7 @@ function telaCalendario(){
   else if(calModo==='semana'){const a=inicioSemana(calData),b=addDias(a,6);rot=dataCurta(a)+' – '+dataBR(b);}
   else if(calModo==='mes')rot=capa(nomeMes(mesDe(calData)));
   else rot='Ano '+calData.slice(0,4);
-  h+=`<div class="topo"><button class="btn-ic" data-cal-nav="-1" aria-label="Anterior">‹</button><div class="mes">${esc(rot)}</div><button class="btn-ic" data-cal-nav="1" aria-label="Próximo">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button></div>`;
+  h+=`<div class="topo"><button class="btn-ic" data-cal-nav="-1" aria-label="Anterior">‹</button><div class="mes">${esc(rot)}</div><button class="btn-ic" data-cal-nav="1" aria-label="Próximo">›</button><button class="btn-ic" id="btn-olho" aria-label="Esconder valores">${ocultar?'🙈':'👁️'}</button><button class="btn-ic btn-sair-topo" data-sair="1" aria-label="Sair do sistema" title="Sair">🚪</button></div>`;
   h+=`<div class="barra-visao"><div class="seg">${modos.map(m=>`<button class="${calModo===m[0]?'on':''}" data-cal-modo="${m[0]}">${m[1]}</button>`).join('')}</div><button class="btn sec peq" data-cal-hoje="1">Hoje</button></div>`;
   h+=`<button class="btn sec" data-cal-resumo="1" style="width:100%;margin-bottom:10px">📋 Ver lançamentos ${({dia:'do dia',semana:'da semana',mes:'do mês',ano:'do ano'})[calModo]}</button>`;
   h+=chavePagos();
@@ -1980,7 +1982,7 @@ function limparTudo(){
     }
   };
 }
-function sair(){try{localStorage.removeItem('cdc_refresh');}catch(e){}idToken=null;location.reload();}
+function sair(){if(!confirm('Sair do sistema e voltar para a tela de login?'))return;try{localStorage.removeItem('cdc_refresh');localStorage.removeItem('cdc3_sessao');}catch(e){}idToken=null;location.reload();}
 
 /* ---------- entrada ---------- */
 async function iniciarApp(){
@@ -2037,6 +2039,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
