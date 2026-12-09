@@ -284,6 +284,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
     <input id="in-senha" type="password" placeholder="Senha" autocomplete="current-password" required>
     <div id="erro-login"></div>
     <button class="btn" id="btn-entrar" type="submit">Entrar</button>
+    <div class="dica" id="versao-login" style="text-align:center;margin-top:14px"></div>
   </form>
 </section>
 
@@ -315,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.25.0';
+const VERSAO_APP = '3.26.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1127,7 +1128,7 @@ function telaCartaoDetalhe(c){
   if(!andamento.length)h+=`<div class="vazio">Nenhuma compra parcelada em aberto neste cartão.</div>`;
   else andamento.forEach(g=>{
     const prox=g.find(x=>!x.pago),pagas=g.filter(x=>x.pago).length,rest=g.filter(x=>!x.pago),restV=rest.reduce((s,x)=>s+x.valor,0),totV=g.reduce((s,x)=>s+x.valor,0),ult=g[g.length-1];
-    h+=`<div class="linha" data-edit="${esc(prox.id)}"><div class="corpo"><div class="nome">${esc(prox.desc)}</div><div class="sub">${pagas} de ${g.length} pagas · próxima: ${prox.parcN}/${g.length} em ${dataCurta(prox.data)}<br>termina em ${esc(mesCurto(ult.mes))}/${ult.mes.slice(0,4)} · total da compra ${fmt(totV)}</div><div class="barra"><i style="width:${pagas/g.length*100}%"></i></div></div><div class="dir"><div class="val">${fmt(prox.valor)}</div><span class="dica" style="margin:0">falta ${fmt(restV)}</span></div></div>`;
+    h+=`<div class="linha" data-edit="${esc(prox.id)}"><div class="corpo"><div class="nome">${esc(prox.desc)}</div><div class="sub">${pagas} de ${g.length} pagas · próxima: ${prox.parcN}/${g.length} em ${dataCurta(prox.data)}<br>termina em ${esc(mesCurto(ult.mes))}/${ult.mes.slice(0,4)} · total da compra ${fmt(totV)}</div><div class="barra"><i style="width:${pagas/g.length*100}%"></i></div><button type="button" class="btn sec peq" style="margin-top:8px" data-fat-rec="${esc(prox.id)}">🔁 É assinatura? (usar só o mês no limite)</button></div><div class="dir"><div class="val">${fmt(prox.valor)}</div><span class="dica" style="margin:0">falta ${fmt(restV)}</span></div></div>`;
   });
   h+=`</div>`;
   return h;
@@ -2041,6 +2042,7 @@ function limparTudo(){
 function sair(){if(!confirm('Sair do sistema e voltar para a tela de login?'))return;try{localStorage.removeItem('cdc_refresh');localStorage.removeItem('cdc3_sessao');}catch(e){}idToken=null;location.reload();}
 
 /* ---------- entrada ---------- */
+{const vl=document.getElementById('versao-login');if(vl)vl.textContent='Versão '+VERSAO_APP+(TESTE?' (teste)':'');}
 async function iniciarApp(){
   $('#tela-login').style.display='none';$('#app').style.display='block';$('#carregando').style.display='flex';
   try{await recarregar();await garantirCategorias();}catch(e){toast(e.message);}
@@ -2095,6 +2097,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
