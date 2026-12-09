@@ -316,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.26.0';
+const VERSAO_APP = '3.27.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1281,6 +1281,7 @@ function formConta(id){
     if(/^[-−]/.test(txt))desejado=-desejado;
     if(!nome)throw new Error('Informe o nome da conta.');
     if(D.some(x=>x.kind==='conta'&&x.id!==(c&&c.id)&&x.nome.toLowerCase()===nome.toLowerCase()))throw new Error('Já existe uma conta com esse nome.');
+    fecharSheet();
     if(c){
       const velho=c.nome,n=Object.assign({},c,{nome,limite:lim,saldoIni:Math.round(((c.saldoIni||0)+(desejado-atual))*100)/100});
       await db.atualizar(n);Object.assign(c,n);
@@ -1681,9 +1682,8 @@ function novoLancamento(){
         for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:f.conta||'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo,rec:f.modo==='rec'});}
       }
     }
-    btn.disabled=true;btn.textContent='Salvando…';
-    try{let feitos=0;await emLotes(lista,async o=>{D.push(await db.criar(o));feitos++;if(lista.length>20)btn.textContent='Salvando '+feitos+' de '+lista.length+'…';});}catch(e){btn.disabled=false;btn.textContent='Salvar';throw e;}
-    fecharSheet();
+    fecharSheet();toast(lista.length>1?'Salvando '+lista.length+' lançamentos…':'Salvando…');
+    try{await emLotes(lista,async o=>{D.push(await db.criar(o));});}catch(e){D=D.slice();try{await recarregar();render();}catch(_){ }throw e;}
     mes=lista[lista.length>1&&lista[0].origem==='emprestimo'?0:0].mes;
     toast(lista.length>1?lista.length+' lançamentos criados.':'Lançado!');
     render();
@@ -1748,6 +1748,7 @@ function abrirEdicao(id){
     if(serie&&escopo==='proximas')alvos=grupo.filter(d=>d.mes>=x.mes);
     if(serie&&escopo==='todas')alvos=grupo.slice();
     if(alvos.length>1&&!confirm('Aplicar a mudança em '+alvos.length+' lançamentos?'))return;
+    fecharSheet();
     for(const a of alvos){
       const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem});
       if($s('#e-conta'))n.conta=$s('#e-conta').value;
@@ -1790,7 +1791,7 @@ function abrirPagamento(x){
     if(!(v>0)){toast('Digite o valor pago.');return;}
     if(v>x.valor+0.004){toast('O valor passou da conta. O que passou é juros: use o campo de juros.');return;}
     if(j<0){toast('Juros inválido.');return;}
-    const btn=$('#p-ok',s);btn.disabled=true;
+    fecharSheet();const btn=$('#p-ok',s);btn.disabled=true;
     try{
       if(v<x.valor-0.004){
         D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));
@@ -1826,6 +1827,7 @@ function pagarFatura(cid){
     let j=lerValor($('#f-juros',s).value);if(!isFinite(j)||j<0)j=0;
     const dp=$('#f-dpag',s).value||hojeISO();
     const conta=$('#f-conta2',s)?$('#f-conta2',s).value:'';if($('#f-conta2',s))guardar('cdc3_conta',conta);
+    fecharSheet();
     for(const x of itens){const n=Object.assign({},x,{pago:true,dataPag:dp,conta});await db.atualizar(n);Object.assign(x,n);}
     if(j>0){await garantirCat('Juros e multas');D.push(await db.criar({kind:'mov',tipo:'saida',desc:'Juros — fatura '+c.nome,valor:j,cat:'Juros e multas',quem:PESSOAS[0],cartao:'',compra:'',data:dp,mes:mesDe(dp),pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));}
     fecharSheet();render();
@@ -1859,6 +1861,7 @@ function formCartao(id){
     if(D.some(d=>d.kind==='cartao'&&d.nome.toLowerCase()===nome.toLowerCase()&&(!c||d.id!==c.id))){toast('Já existe um cartão com esse nome.');return;}
     const lim=lerValor($('#c-lim',s).value);
     const o={kind:'cartao',cor:corSel,nome,final:($('#c-final',s).value||'').replace(/\D/g,'').slice(-4),fecha:fe,vence:ve,limite:isFinite(lim)?lim:0};
+    fecharSheet();
     if(c){
       const antigo=c.nome;const n=Object.assign({},c,o);await db.atualizar(n);Object.assign(c,n);
       if(antigo!==nome)for(const x of movs().filter(m=>m.cartao===antigo)){const m2=Object.assign({},x,{cartao:nome});await db.atualizar(m2);Object.assign(x,m2);}
@@ -1880,6 +1883,7 @@ function formCat(id){
     const nome=$('#k-nome',s).value.trim();if(!nome){toast('Digite o nome.');return;}
     if(D.some(d=>d.kind==='cat'&&d.nome.toLowerCase()===nome.toLowerCase()&&(!c||d.id!==c.id))){toast('Essa categoria já existe.');return;}
     const lim=lerValor($('#k-lim',s).value);const o={kind:'cat',nome,limite:isFinite(lim)?lim:0};
+    fecharSheet();
     if(c){const antigo=c.nome;const n=Object.assign({},c,o);await db.atualizar(n);Object.assign(c,n);
       if(antigo!==nome)for(const x of movs().filter(m=>m.cat===antigo)){const m2=Object.assign({},x,{cat:nome});await db.atualizar(m2);Object.assign(x,m2);}}
     else D.push(await db.criar(o));
@@ -1897,6 +1901,7 @@ function formMeta(id){
   $('#m-ok',s).onclick=()=>agir(async()=>{
     const nome=$('#m-nome',s).value.trim(),alvo=lerValor($('#m-alvo',s).value);
     if(!nome||!(alvo>0)){toast('Preencha o nome e o valor.');return;}
+    fecharSheet();
     if(m){const n=Object.assign({},m,{nome,alvo});await db.atualizar(n);Object.assign(m,n);}
     else D.push(await db.criar({kind:'meta',nome,alvo,guardado:0}));
     fecharSheet();render();
@@ -1908,6 +1913,7 @@ function guardarNaMeta(id){
   const s=sheet('Guardar na meta',`<div class="dica">${esc(m.nome)} — guardado ${fmt(m.guardado)} de ${fmt(m.alvo)}</div><label class="rot">Quanto guardou agora? (use − para retirar)</label><input id="g-v" inputmode="decimal" placeholder="0,00"><div class="acoes"><button class="btn" id="g-ok">Salvar</button></div>`);
   $('#g-ok',s).onclick=()=>agir(async()=>{
     const v=lerValor($('#g-v',s).value);if(!isFinite(v)||v===0){toast('Digite o valor.');return;}
+    fecharSheet();
     const n=Object.assign({},m,{guardado:Math.max(0,Math.round((m.guardado+v)*100)/100)});await db.atualizar(n);Object.assign(m,n);fecharSheet();render();
   },'Meta atualizada.');
 }
@@ -2097,6 +2103,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
