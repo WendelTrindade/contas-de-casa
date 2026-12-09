@@ -48,6 +48,30 @@ label.rot{display:block;font-size:13px;font-weight:600;color:var(--suave);margin
 main{max-width:760px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 120px calc(16px + env(safe-area-inset-left))}
 .topo{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
 .topo .mes{flex:1;text-align:center;font-weight:700;font-size:18px}
+.dsubt{font-size:12.5px;color:var(--suave);margin:0 0 10px}
+.dtopo{background:var(--cartao);border-radius:16px;padding:14px;box-shadow:var(--sombra);margin-bottom:6px}
+.dtopo>small{display:block;color:var(--suave);font-weight:600;font-size:12.5px}
+.dgrande{font-size:30px;font-weight:800;margin:2px 0 8px;letter-spacing:-.5px}
+.dbarra{height:8px;border-radius:99px;background:rgba(128,128,128,.22);overflow:hidden}
+.dbarra i{display:block;height:100%;border-radius:99px;background:var(--verde,#16906F)}
+.dpct{font-size:12px;color:var(--suave);margin-top:5px}
+.dgrid{display:grid;gap:8px;margin-top:12px}
+.dgrid>div{background:var(--fundo);border-radius:12px;padding:8px 6px;text-align:center}
+.dgrid small{display:block;font-size:11px;color:var(--suave);font-weight:600}
+.dgrid b{display:block;font-size:clamp(12.5px,3.9vw,15px);margin-top:2px;white-space:nowrap}
+.dsec{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:18px 0 2px;padding-bottom:6px;border-bottom:2px solid rgba(128,128,128,.25);font-weight:700}
+.dsec em,.dcat em{font-style:normal;font-size:11.5px;font-weight:700;background:var(--cartao);border-radius:99px;padding:1px 8px;color:var(--suave);margin-left:4px}
+.dvazio{font-size:13px;color:var(--suave);padding:10px 2px}
+.drow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(128,128,128,.16);cursor:pointer}
+.drow:active{background:rgba(128,128,128,.08)}
+.ddia{width:42px;flex:none;text-align:center;border-radius:11px;background:var(--cartao);padding:5px 0;line-height:1.1;box-shadow:var(--sombra)}
+.ddia b{display:block;font-size:16px}.ddia small{font-size:10px;color:var(--suave);text-transform:uppercase;font-weight:700}
+.dmeio{flex:1;min-width:0}
+.dnome{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsub{font-size:12px;color:var(--suave);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.dval{text-align:right;font-weight:800;white-space:nowrap}
+.dst{font-size:11px;font-weight:700;margin-top:1px}
+.dcat{margin:9px 0}.dcat>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:4px}
 .btn-sair-topo{width:40px!important}
 .btn-ic{width:44px;height:44px;border-radius:14px;background:var(--cartao);box-shadow:var(--sombra);font-size:20px;display:flex;align-items:center;justify-content:center}
 .card{background:var(--cartao);border-radius:var(--raio);padding:16px;box-shadow:var(--sombra);margin-bottom:12px}
@@ -291,7 +315,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.23.0';
+const VERSAO_APP = '3.24.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -939,34 +963,44 @@ function periodoItens(modo,data){
 function abrirDetResumo(tipo){
   const l=movs().filter(x=>x.mes===mes).sort((a,b)=>a.data.localeCompare(b.data));
   const soma=a=>a.reduce((t,x)=>t+(Number(x.valor)||0),0);
-  const lin=x=>linhaMov(x).replace(/<button class="pil-btn"[^>]*>(.*?)<\/button>/,'$1').replace(/<button class="lixo"[^>]*>.*?<\/button>/,'');
-  const sec=(tit,tot,arr,cor,vazio)=>`<div style="display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px"><b>${tit}</b><b style="${cor?'color:'+cor:''}">${fmt(tot)}</b></div>`+(arr.length?arr.map(lin).join(''):`<div class="dica" style="margin:4px 0">${vazio}</div>`);
+  const COR={'c-verm':'#D63C3C','c-amar':'#B7791F','c-azul':'#3B82F6','c-verde':'#16906F','pg':'#16906F'};
+  const nm=capa(nomeMes(mes));
+  const lin=x=>{
+    const st=situacao(x),sai=x.tipo==='saida',cor=COR[st.pago?'pg':st.cls]||'#888';
+    const sub=[esc(x.cat),x.cartao?(bolinhaCartao(x.cartao)+esc(x.cartao)):(sai&&x.forma?esc(x.forma):''),esc(x.quem)].filter(Boolean).join(' · ');
+    const parc=x.nParc>1?` <span class="dsub" style="display:inline">${x.parcN}/${x.nParc}</span>`:'';
+    return `<div class="drow" data-edit="${esc(x.id)}"><div class="ddia"><b>${esc(x.data.slice(8,10))}</b><small>${esc(mesCurto(x.data.slice(0,7)))}</small></div><div class="dmeio"><div class="dnome">${esc(x.desc)}${parc}</div><div class="dsub">${sub}</div></div><div class="dval"><div style="${sai?'':'color:#16906F'}">${sai?'':'+'}${fmt(x.valor)}</div><div class="dst" style="color:${cor}">${esc(st.txt)}</div></div></div>`;
+  };
+  const sec=(ic,tit,arr,tot,cor,vazio)=>`<div class="dsec"><span>${ic} ${tit}${arr.length?` <em>${arr.length}</em>`:''}</span><b style="${cor?'color:'+cor:''}">${fmt(tot)}</b></div>`+(arr.length?arr.map(lin).join(''):`<div class="dvazio">${vazio}</div>`);
+  const barra=(pct,cor)=>`<div class="dbarra"><i style="width:${Math.max(0,Math.min(100,pct))}%;${cor?'background:'+cor:''}"></i></div>`;
+  const cx=(rot,val,cor)=>`<div><small>${rot}</small><b style="${cor?'color:'+cor:''}">${fmt(val)}</b></div>`;
   const ent=l.filter(x=>x.tipo==='entrada'),sai=l.filter(x=>x.tipo==='saida');
-  let tit,h='';
+  let tit,sub,h='';
   if(tipo==='entrou'){
-    tit='Entradas de '+nomeMes(mes);
-    const rec=ent.filter(x=>x.pago),pen=ent.filter(x=>!x.pago);
-    h+=`<div class="dica" style="margin:0">Total previsto no mês: <b>${fmt(soma(ent))}</b> · já recebido <b>${fmt(soma(rec))}</b> · falta receber <b>${fmt(soma(pen))}</b></div>`;
-    h+=sec('✅ Já recebido',soma(rec),rec,'var(--verde, #16906F)','Nada recebido ainda neste mês.');
-    h+=sec('⏳ Ainda a receber',soma(pen),pen,'','Tudo recebido. 🎉');
+    tit='💰 Já entrou';
+    const rec=ent.filter(x=>x.pago),pen=ent.filter(x=>!x.pago),T=soma(ent),R=soma(rec);
+    h+=`<div class="dtopo"><small>Recebido em ${esc(nm)}</small><div class="dgrande" style="color:#16906F">${fmt(R)}</div>${barra(T?R/T*100:0,'#16906F')}<div class="dpct">${T?Math.round(R/T*100):0}% do previsto (${fmt(T)})</div><div class="dgrid" style="grid-template-columns:1fr 1fr">${cx('Já recebido',R,'#16906F')}${cx('Falta receber',soma(pen))}</div></div>`;
+    h+=sec('⏳','Ainda a receber',pen,soma(pen),'','Tudo recebido. 🎉');
+    h+=sec('✅','Já recebido',rec.slice().reverse(),R,'#16906F','Nada recebido ainda neste mês.');
   }else if(tipo==='pagou'){
-    tit='Pagamentos de '+nomeMes(mes);
-    const pg=sai.filter(x=>x.pago),pen=sai.filter(x=>!x.pago);
-    h+=`<div class="dica" style="margin:0">Total de saídas do mês: <b>${fmt(soma(sai))}</b> · já pago <b>${fmt(soma(pg))}</b> · falta pagar <b>${fmt(soma(pen))}</b></div>`;
+    tit='✅ Já pagou';
+    const pg=sai.filter(x=>x.pago),pen=sai.filter(x=>!x.pago),T=soma(sai),P=soma(pg);
+    h+=`<div class="dtopo"><small>Pago em ${esc(nm)}</small><div class="dgrande">${fmt(P)}</div>${barra(T?P/T*100:0)}<div class="dpct">${T?Math.round(P/T*100):0}% das saídas do mês (${fmt(T)})</div><div class="dgrid" style="grid-template-columns:1fr 1fr">${cx('Já pago',P)}${cx('Falta pagar',soma(pen),pen.length?'#D63C3C':'')}</div></div>`;
     const porCat={};pg.forEach(x=>{porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+x.valor;});
     const cs=Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a]);
-    if(cs.length)h+=`<div style="margin:10px 0 0;font-size:13px;color:var(--suave)">Por categoria: ${cs.map(c=>esc(c)+' '+fmt(porCat[c])).join(' · ')}</div>`;
-    h+=sec('✅ Já pago',soma(pg),pg,'','Nada pago ainda neste mês.');
+    if(cs.length){h+=`<div class="dsec"><span>🏷️ Onde foi o dinheiro</span></div>`+cs.slice(0,6).map((c,k)=>`<div class="dcat"><div><span>${esc(c)}</span><b>${fmt(porCat[c])} <em>${P?Math.round(porCat[c]/P*100):0}%</em></b></div>${barra(P?porCat[c]/porCat[cs[0]]*100:0,CORES[k%CORES.length])}</div>`).join('')+(cs.length>6?`<div class="dvazio">+ ${cs.length-6} categorias menores</div>`:'');}
+    h+=sec('🧾','Pagamentos feitos',pg.slice().reverse(),P,'','Nada pago ainda neste mês.');
   }else{
-    tit='O que falta pagar em '+nomeMes(mes);
-    const pen=sai.filter(x=>!x.pago),atr=pen.filter(x=>x.data<hojeISO()),ok=pen.filter(x=>x.data>=hojeISO());
-    const ces=contasCE().map(c=>({c,u:Math.max(0,-saldoConta(c))})).filter(o=>o.u>0),ceT=ces.reduce((t,o)=>t+o.u,0);
-    h+=`<div class="dica" style="margin:0">Contas em aberto <b>${fmt(soma(pen))}</b>${ceT>0?` + cheque especial <b>${fmt(ceT)}</b>`:''} = <b>${fmt(soma(pen)+ceT)}</b></div>`;
-    if(atr.length)h+=sec('⚠️ Atrasadas',soma(atr),atr,'#D63C3C','');
-    h+=sec('📅 A vencer',soma(ok),ok,'','Nada a vencer neste mês.');
-    if(ceT>0)h+=`<div style="display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px"><b>🏦 Cheque especial em uso</b><b style="color:#D63C3C">${fmt(ceT)}</b></div>`+ces.map(o=>`<div class="linha" data-ir-ce="1"><div class="corpo"><div class="nome">${esc(o.c.nome)}</div><div class="sub">limite ${fmt(o.c.limite||0)} · dívida em aberto</div></div><div class="dir"><div class="val">${fmt(o.u)}</div></div></div>`).join('');
+    tit='⏰ Falta pagar';
+    const pen=sai.filter(x=>!x.pago),hj=hojeISO(),atr=pen.filter(x=>x.data<hj),sem=pen.filter(x=>x.data>=hj&&diasPara(x.data)<=7),dep=pen.filter(x=>diasPara(x.data)>7&&x.data>=hj);
+    const ces=contasCE().map(c=>({c,u:Math.max(0,-saldoConta(c))})).filter(o=>o.u>0),ceT=ces.reduce((t,o)=>t+o.u,0),P=soma(pen);
+    h+=`<div class="dtopo"><small>Total a pagar · ${esc(nm)}</small><div class="dgrande" style="color:${(P+ceT)>0?'#D63C3C':'#16906F'}">${fmt(P+ceT)}</div><div class="dgrid" style="grid-template-columns:repeat(${ceT>0?3:2},1fr)">${cx('Contas em aberto',P)}${atr.length?cx('Atrasadas',soma(atr),'#D63C3C'):cx('Atrasadas',0)}${ceT>0?cx('Cheque especial',ceT,'#D63C3C'):''}</div></div>`;
+    if(atr.length)h+=sec('⚠️','Atrasadas',atr,soma(atr),'#D63C3C','');
+    h+=sec('📅','Próximos 7 dias',sem,soma(sem),'','Nada vence nos próximos 7 dias.');
+    if(dep.length)h+=sec('🗓️','Mais para frente',dep,soma(dep),'','');
+    if(ceT>0)h+=`<div class="dsec"><span>🏦 Cheque especial em uso</span><b style="color:#D63C3C">${fmt(ceT)}</b></div>`+ces.map(o=>`<div class="drow" data-ir-ce="1"><div class="ddia"><b>🏦</b></div><div class="dmeio"><div class="dnome">${esc(o.c.nome)}</div><div class="dsub">limite ${fmt(o.c.limite||0)} · usado ${o.c.limite>0?Math.round(o.u/o.c.limite*100):0}%</div></div><div class="dval"><div>${fmt(o.u)}</div><div class="dst" style="color:#D63C3C">Dívida em aberto</div></div></div>`).join('');
   }
-  const s=sheet(tit,`<div style="max-height:68vh;overflow:auto">${h}</div>`);
+  const s=sheet(tit,`<div class="dsubt">Toque em um item para ver, editar ou pagar.</div>${h}`);
   $$('[data-edit]',s).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
   $$('[data-ir-ce]',s).forEach(e=>e.onclick=()=>{fecharSheet();aba='mais';maisSub='ce';render();});
 }
@@ -2039,6 +2073,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
