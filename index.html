@@ -316,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.28.0';
+const VERSAO_APP = '3.29.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1085,6 +1085,74 @@ function bannerAssinatura(cartoes_){
   }));
   return h;
 }
+
+/* ---------- gráficos e detalhes do cartão ---------- */
+const movsCartaoMes=(c,m)=>movs().filter(x=>x.cartao===c.nome&&x.mes===m);
+function svgFaturasCartao(c){
+  const ms=[];for(let i=-5;i<=3;i++)ms.push(addMes(mes,i));
+  const dados=ms.map(m=>{const it=movsCartaoMes(c,m);return {m,t:it.reduce((a,x)=>a+x.valor,0),p:it.filter(x=>x.pago).reduce((a,x)=>a+x.valor,0)};});
+  const max=Math.max(1,...dados.map(d=>d.t));
+  const W=340,H=170,base=135,alt=100,gw=W/ms.length;let g='';
+  dados.forEach((d,i)=>{
+    const x=i*gw+gw/2,ht=d.t/max*alt,hp=d.p/max*alt,sel=d.m===mes;
+    g+=`<g data-gmes="${d.m}" style="cursor:pointer"><rect x="${i*gw}" y="0" width="${gw}" height="${H}" fill="transparent"/>`;
+    if(sel)g+=`<rect x="${x-17}" y="8" width="34" height="${base-8+22}" rx="8" fill="rgba(128,128,128,.12)"/>`;
+    if(d.t>0){g+=`<rect x="${x-12}" y="${base-ht}" width="24" height="${Math.max(2,ht)}" rx="4" fill="#3B82F6"/>`;
+      if(d.p>0)g+=`<rect x="${x-12}" y="${base-hp}" width="24" height="${Math.max(2,hp)}" rx="4" fill="#16906F"/>`;
+      if(!ocultar)g+=`<text x="${x}" y="${base-ht-4}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--texto)">${mil(d.t)}</text>`;}
+    g+=`<text class="gtxt" x="${x}" y="${base+14}" text-anchor="middle" style="${sel?'font-weight:700;fill:var(--texto)':''}">${esc(mesCurto(d.m))}</text></g>`;
+  });
+  return `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Faturas mês a mês"><line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="var(--linha)"/>${g}</svg><div class="legenda"><span><i style="background:#16906F"></i>Paga</span><span><i style="background:#3B82F6"></i>Em aberto</span><span style="color:var(--suave)">Toque numa barra para ver o mês</span></div>`;
+}
+function barrasPor(mapa,corFn){
+  const ks=Object.keys(mapa).sort((a,b)=>mapa[b]-mapa[a]);const tot=ks.reduce((t,k)=>t+mapa[k],0);
+  return ks.map((k,i)=>`<div class="dcat"><div><span>${esc(k)}</span><b>${fmt(mapa[k])} <em>${tot?Math.round(mapa[k]/tot*100):0}%</em></b></div><div class="dbarra"><i style="width:${mapa[ks[0]]?mapa[k]/mapa[ks[0]]*100:0}%;background:${corFn(i)}"></i></div></div>`).join('');
+}
+function graficosCartao(c){
+  const it=movsCartaoMes(c,mes);
+  let h=`<div class="card"><h2>📊 Faturas mês a mês</h2>${svgFaturasCartao(c)}</div>`;
+  if(!it.length)return h+`<div class="card"><div class="vazio">Sem compras em ${esc(nomeMes(mes))} para mostrar gráficos.</div></div>`;
+  const porCat={},porQuem={};it.forEach(x=>{porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+x.valor;porQuem[x.quem||'—']=(porQuem[x.quem||'—']||0)+x.valor;});
+  const nomes=Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a]),tot=it.reduce((a,x)=>a+x.valor,0);
+  h+=`<div class="card"><h2>🏷️ Em que foi usado — ${esc(nomeMes(mes))}</h2>${svgRosca(porCat,nomes,tot)}</div>`;
+  if(Object.keys(porQuem).length>1)h+=`<div class="card"><h2>👥 Quem usou</h2>${barrasPor(porQuem,i=>CORES[(i+2)%CORES.length])}</div>`;
+  return h;
+}
+function graficosListaCartoes(cs){
+  if(!cs.length)return '';
+  let h='';
+  const com=cs.filter(c=>c.limite>0);
+  if(com.length)h+=`<div class="card"><h2>📈 Utilização dos limites</h2>`+com.map(c=>{const u=usoCartao(c),pc=Math.min(100,u/c.limite*100);return `<div class="dcat"><div><span>${bolinhaCartao(c.nome)}${esc(c.nome)}</span><b>${fmt(u)} <em>${Math.round(u/c.limite*100)}% de ${fmt(c.limite)}</em></b></div><div class="dbarra"><i style="width:${pc}%;background:${pc>90?'#D63C3C':pc>70?'#F28C28':'#16906F'}"></i></div></div>`;}).join('')+`</div>`;
+  const fat={};cs.forEach(c=>{const t=movsCartaoMes(c,mes).reduce((a,x)=>a+x.valor,0);if(t>0)fat[c.nome]=t;});
+  if(Object.keys(fat).length)h+=`<div class="card"><h2>🧾 Faturas de ${esc(nomeMes(mes))}</h2>${barrasPor(fat,i=>CORES[i%CORES.length])}</div>`;
+  return h;
+}
+function abrirUsoCartao(c){
+  if(!c)return;
+  const it=movsCartaoMes(c,mes).sort((a,b)=>(a.compra||a.data).localeCompare(b.compra||b.data));
+  const soma=a=>a.reduce((t,x)=>t+x.valor,0);
+  const tot=soma(it),pg=soma(it.filter(x=>x.pago)),ab=tot-pg;
+  const assin=it.filter(x=>x.rec),parc=it.filter(x=>x.nParc>1&&!x.rec),vista=it.filter(x=>!(x.nParc>1)&&!x.rec);
+  const cx=(r,v,n)=>`<div><small>${r}</small><b>${fmt(v)}</b><small>${n} ${n===1?'item':'itens'}</small></div>`;
+  const porCat={},porQuem={};it.forEach(x=>{porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+x.valor;porQuem[x.quem||'—']=(porQuem[x.quem||'—']||0)+x.valor;});
+  const lin=x=>{const parcTxt=x.rec?'🔁 assinatura':(x.nParc>1?`parcela ${x.parcN}/${x.nParc}`:'à vista');
+    return `<div class="drow" data-edit="${esc(x.id)}"><div class="ddia"><b>${esc((x.compra||x.data).slice(8,10))}</b><small>${esc(mesCurto((x.compra||x.data).slice(0,7)))}</small></div><div class="dmeio"><div class="dnome">${esc(x.desc)}</div><div class="dsub">${esc(x.cat||'')} · ${parcTxt} · ${esc(x.quem||'')}</div></div><div class="dval"><div>${fmt(x.valor)}</div><div class="dst" style="color:${x.pago?'#16906F':'#3B82F6'}">${x.pago?'Paga':'Em aberto'}</div></div></div>`;};
+  const top=it.slice().sort((a,b)=>b.valor-a.valor).slice(0,5);
+  const prox=[1,2,3].map(i=>addMes(mes,i)).map(m=>({m,t:soma(movsCartaoMes(c,m))}));
+  const usado=usoCartao(c);
+  let h=`<div class="dtopo"><small>Fatura de ${esc(capa(nomeMes(mes)))} · fecha dia ${c.fecha} · vence ${esc(dataCurta(dataNoMes(mes,c.vence)))}</small><div class="dgrande">${fmt(tot)}</div><div class="dbarra"><i style="width:${tot?pg/tot*100:0}%;background:#16906F"></i></div><div class="dpct">${tot?Math.round(pg/tot*100):0}% já paga · falta ${fmt(ab)}</div><div class="dgrid" style="grid-template-columns:repeat(3,1fr)">${cx('À vista',soma(vista),vista.length)}${cx('Parceladas',soma(parc),parc.length)}${cx('Assinaturas',soma(assin),assin.length)}</div></div>`;
+  if(c.limite>0)h+=`<div class="dsec"><span>💳 Limite</span><b>${fmt(usado)} de ${fmt(c.limite)}</b></div><div class="dbarra"><i style="width:${Math.min(100,usado/c.limite*100)}%;background:${usado/c.limite>.9?'#D63C3C':usado/c.limite>.7?'#F28C28':'#16906F'}"></i></div><div class="dpct">Disponível ${fmt(Math.max(0,c.limite-usado))} (${Math.round(usado/c.limite*100)}% em uso)</div>`;
+  if(!it.length)h+=`<div class="dvazio">Nenhuma compra nesta fatura.</div>`;
+  else{
+    h+=`<div class="dsec"><span>🏷️ Por categoria</span></div>`+barrasPor(porCat,i=>CORES[i%CORES.length]);
+    if(Object.keys(porQuem).length>1)h+=`<div class="dsec"><span>👥 Por pessoa</span></div>`+barrasPor(porQuem,i=>CORES[(i+2)%CORES.length]);
+    h+=`<div class="dsec"><span>🔝 Maiores compras</span></div>`+top.map(lin).join('');
+    h+=`<div class="dsec"><span>🧾 Tudo que foi usado <em>${it.length}</em></span><b>${fmt(tot)}</b></div>`+it.map(lin).join('');
+  }
+  h+=`<div class="dsec"><span>📅 Próximas faturas</span></div>`+prox.map(p=>`<div class="dcat"><div><span>${esc(capa(nomeMes(p.m)))}</span><b>${fmt(p.t)}</b></div></div>`).join('');
+  const sh=sheet('💳 '+c.nome,`<div class="dsubt">Tudo o que foi usado neste cartão no mês. Toque em um item para ver ou editar.</div>${h}`);
+  $$('[data-edit]',sh).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
+}
 function usoCartao(c){return movs().filter(x=>x.cartao===c.nome&&usaLimite(x,c)).reduce((s,x)=>s+x.valor,0);}
 function cardVisual(c,detalhe){
   const usado=usoCartao(c),pc=c.limite>0?Math.min(100,usado/c.limite*100):0;
@@ -1092,7 +1160,7 @@ function cardVisual(c,detalhe){
   const num=c.final?('•••• •••• •••• '+esc(c.final)):'•••• •••• •••• ••••';
   const ci=corInfo(c);
   const frente=`<div class="frente" style="background:${gradCartao(ci)};color:${ci.fg}"><div class="t1"><span>${esc(c.nome)}</span><span>💳</span></div><div class="num">${num}</div><div class="t3"><div>FECHAMENTO<b>dia ${c.fecha}</b></div><div>VENCIMENTO<b>dia ${c.vence}</b></div></div></div>`;
-  if(detalhe)return `<div class="cc det">${frente}</div>`;
+  if(detalhe)return `<div class="cc det" data-uso-mes="${esc(c.id)}" style="cursor:pointer">${frente}</div><div class="dica" style="text-align:center;margin:6px 0 10px">👆 Toque no cartão para ver tudo que foi usado no mês</div>`;
   const base=`<div class="base"><div class="l"><span>Fatura de ${esc(mesCurto(mes))}</span><b>${fmt(fat)}</b></div>${c.limite>0?`<div class="l" style="margin-top:4px"><span>Limite usado</span><b>${fmt(usado)} de ${fmt(c.limite)}</b></div><div class="barra"><i class="${pc>90?'verm':pc>70?'amb':''}" style="width:${pc}%"></i></div>`:`<div class="dica" style="margin:4px 0 0">Limite não informado · gasto em aberto ${fmt(usado)}</div>`}</div>`;
   return `<button class="cc" data-abrir-cartao="${esc(c.id)}" aria-label="Abrir cartão ${esc(c.nome)}">${frente}${base}</button>`;
 }
@@ -1104,6 +1172,7 @@ function telaCartoes(){
   let h=topoMes();
   if(!cs.length)h+=`<div class="card"><div class="vazio">Nenhum cartão cadastrado.<br>Cadastre para controlar compras, parcelas e fatura.</div></div>`;
   else h+=`<div class="grade-cartoes">${cs.map(c=>cardVisual(c)).join('')}</div>`;
+  h+=graficosListaCartoes(cs);
   h+=bannerAssinatura(cs);
   h+=`<button class="btn sec" data-novo-cartao="1">+ Cadastrar cartão</button>`;
   h+=`<div class="dica" style="margin-top:12px">Toque em um cartão para ver a fatura, as compras parceladas e o limite. A compra entra no mês em que a fatura vence (conforme o dia de fechamento).</div>`;
@@ -1123,7 +1192,8 @@ function telaCartaoDetalhe(c){
   h+=bannerAssinatura([c]);
   // mês
   h+=`<div class="topo" style="margin-top:4px"><button class="btn-ic" data-mes="-1" aria-label="Mês anterior">‹</button><div class="mes">${esc(nomeMes(mes).replace(/^./,x=>x.toUpperCase()))}</div><button class="btn-ic" data-mes="1" aria-label="Próximo mês">›</button></div>`;
-  h+=`<div class="card"><h2>Fatura do mês — vence ${dataCurta(dataNoMes(mes,c.vence))}</h2><div style="font-size:28px;font-weight:800">${fmt(tot)}</div>${itens.length?(aberto>0?`<div class="dica verm">Falta pagar ${fmt(aberto)}</div><div class="acoes"><button class="btn" data-pagar-fatura="${esc(c.id)}">Pagar fatura (${fmt(aberto)})</button></div>`:'<div class="dica verde">Fatura paga ✔</div>'):'<div class="dica">Nenhuma compra nesta fatura.</div>'}</div>`;
+  h+=`<div class="card"><h2>Fatura do mês — vence ${dataCurta(dataNoMes(mes,c.vence))}</h2><div style="font-size:28px;font-weight:800">${fmt(tot)}</div><button type="button" class="btn sec peq" style="margin-top:8px" data-uso-mes="${esc(c.id)}">🔎 Ver tudo que foi usado no mês</button>${itens.length?(aberto>0?`<div class="dica verm">Falta pagar ${fmt(aberto)}</div><div class="acoes"><button class="btn" data-pagar-fatura="${esc(c.id)}">Pagar fatura (${fmt(aberto)})</button></div>`:'<div class="dica verde">Fatura paga ✔</div>'):'<div class="dica">Nenhuma compra nesta fatura.</div>'}</div>`;
+  h+=graficosCartao(c);
   h+=`<div class="card"><h2>Lançamentos da fatura</h2>`;
   if(!itens.length)h+=`<div class="vazio">Sem lançamentos neste mês.</div>`;
   else h+=itens.map(x=>`<div class="linha" data-edit="${esc(x.id)}" style="flex-wrap:wrap"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}${x.rec?' <span class="pilula ok" style="padding:1px 7px;font-size:11px">🔁 assinatura</span>':''}</div><div class="sub">comprou em ${dataCurta(x.compra||x.data)} · ${esc(x.cat||'')}${x.quem?' · '+esc(x.quem):''}</div></div><div class="dir"><div class="val">${fmt(x.valor)}</div><span class="pilula ${x.pago?'ok':'c-azul'}">${x.pago?'Paga':'Em aberto'}</span></div><div style="flex-basis:100%;display:flex;gap:8px;margin-top:6px"><button type="button" class="btn sec peq" data-fat-ed="${esc(x.id)}">✏️ Editar</button>${(x.grupo&&x.nParc>1&&!x.rec)?`<button type="button" class="btn sec peq" data-fat-rec="${esc(x.id)}">🔁 É assinatura</button>`:''}<button type="button" class="btn perigo peq" data-fat-del="${esc(x.id)}">🗑️ Excluir</button></div></div>`).join('');
@@ -1414,6 +1484,8 @@ function ligarTela(){
   const ib=$('#in-busca');if(ib)ib.oninput=()=>{busca=ib.value;const pos=ib.selectionStart;render();const n=$('#in-busca');n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}};
   const ia=$('[data-ir-atrasadas]',c);if(ia)ia.onclick=()=>{aba='lista';filtroLista='atrasadas';render();};
   $$('[data-pagar-fatura]',c).forEach(b=>b.onclick=()=>pagarFatura(b.dataset.pagarFatura));
+  $$('[data-uso-mes]',c).forEach(e=>e.onclick=ev=>{ev.stopPropagation();abrirUsoCartao(D.find(d=>d.id===e.dataset.usoMes));});
+  $$('[data-gmes]',c).forEach(e=>e.onclick=()=>{mes=e.dataset.gmes;render();});
   $$('[data-rec-sim]',c).forEach(b=>b.onclick=()=>{const g=movs().filter(x=>x.grupo===b.dataset.recSim);agir(async()=>{for(const a of g){const n=Object.assign({},a,{rec:true});await db.atualizar(n);Object.assign(a,n);}render();},'Pronto! Agora só o mês atual usa o limite.');});
   $$('[data-rec-nao]',c).forEach(b=>b.onclick=()=>{const g=movs().filter(x=>x.grupo===b.dataset.recNao);agir(async()=>{for(const a of g){const n=Object.assign({},a,{recNao:true});await db.atualizar(n);Object.assign(a,n);}render();},'Certo, continua como parcelado.');});
   $$('[data-fat-ed]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();abrirEdicao(b.dataset.fatEd);});
@@ -2121,6 +2193,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
