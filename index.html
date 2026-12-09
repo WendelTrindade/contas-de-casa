@@ -288,7 +288,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.19.0';
+const VERSAO_APP = '3.20.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -317,6 +317,39 @@ function rotuloTema(){const t=temaAtual();return t==='escuro'?'Tema: escuro':t==
 function iconeTema(){const t=temaAtual();return t==='escuro'?'🌙':t==='claro'?'☀️':'🌓';}
 function atualizarBotoesTema(){document.querySelectorAll('.ic-tema').forEach(e=>e.textContent=iconeTema());document.querySelectorAll('.rot-tema').forEach(e=>e.textContent=rotuloTema());}
 function alternarTema(){const t=temaAtual();const n=t==='auto'?'claro':t==='claro'?'escuro':'auto';guardar('cdc3_tema',n);aplicarTema();atualizarBotoesTema();if(typeof render==='function'&&$('#app')&&$('#app').style.display!=='none')render();toast(rotuloTema().replace('Tema','Aparência'));}
+
+/* máscara de valores: digita só números, preenche da direita (centavos) */
+(function(){
+  const SEM=['emp-juros','fin-taxa'], NEG=['cc-saldo','g-v'];
+  function fmtMask(dig,neg){
+    dig=dig.replace(/^0+/,'');
+    if(!dig) return neg?'-':'';
+    while(dig.length<3) dig='0'+dig;
+    let int=dig.slice(0,-2), cen=dig.slice(-2);
+    int=int.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    return (neg?'-':'')+int+','+cen;
+  }
+  document.addEventListener('input',e=>{
+    const el=e.target;
+    if(!el||el.tagName!=='INPUT'||el.getAttribute('inputmode')!=='decimal'||SEM.indexOf(el.id)>=0||el.readOnly) return;
+    const v=el.value, neg=NEG.indexOf(el.id)>=0&&/[-−]/.test(v);
+    const dig=v.replace(/\D/g,'');
+    el.value = (dig===''&&!neg)?'':fmtMask(dig,neg);
+    try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){}
+  },true);
+  // botão ± para campos que aceitam negativo (teclado de número não tem o sinal)
+  new MutationObserver(()=>{
+    NEG.forEach(id=>{
+      const el=document.getElementById(id);
+      if(el&&!el.dataset.pm){
+        el.dataset.pm='1';
+        const b=document.createElement('button');b.type='button';b.className='btn sec';b.textContent='± Trocar sinal (positivo / negativo)';b.style.cssText='margin-top:6px;padding:8px 12px;font-size:13px';
+        b.onclick=()=>{const t=el.value.trim();el.value=t.startsWith('-')?t.slice(1):(t?'-'+t:'-');el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));};
+        el.insertAdjacentElement('afterend',b);
+      }
+    });
+  }).observe(document.body,{childList:true,subtree:true});
+})();
 document.addEventListener('click',e=>{if(e.target.closest('[data-alt-tema]'))alternarTema();if(e.target.closest('[data-instalar]'))instalarApp();});
 aplicarTema();atualizarBotoesTema();
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',aplicarTema);}catch(e){}
@@ -525,10 +558,11 @@ function telaResumo(){
   const atras=todas.filter(atrasada);
   const totAtras=atras.reduce((s,x)=>s+x.valor,0);
   const falta=todas.filter(x=>x.mes===mes&&x.tipo==='saida'&&!x.pago).sort((a,b)=>a.data.localeCompare(b.data));
+  const ceU=usoCEtotal();
   let h=topoMes()+cardCE();
   if(!todas.length)h+=`<div class="card" style="text-align:center"><b>Ainda não há lançamentos</b><div class="dica" style="margin:6px 0 12px">Toque no + para lançar, ou veja o sistema funcionando com dados fictícios.</div><button class="btn sec" id="btn-exemplo-vazio">Carregar dados de exemplo</button></div>`;
-  h+=`<div class="card hero"><small>Sobra prevista do mês</small><div class="grande ${r.sobra<0?'neg':''}">${fmt(r.sobra)}</div><div class="conta">Entradas ${fmt(r.entTot)} − Saídas ${fmt(r.saiTot)}</div>${r.saiTot>0?`<div class="prog"><i style="width:${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}%"></i></div><div class="progtxt">${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}% das contas do mês já pagas</div>`:''}</div>`;
-  h+=`<div class="trio"><div class="mini"><small>Já entrou</small><b class="verde">${fmt(r.entRec)}</b><span>de ${fmt(r.entTot)}</span></div><div class="mini"><small>Já pagou</small><b>${fmt(r.saiPago)}</b><span>de ${fmt(r.saiTot)}</span></div><div class="mini ${r.falta>0?'alerta':''}"><small>Falta pagar</small><b>${fmt(r.falta)}</b><span>${r.nFalta} conta${r.nFalta===1?'':'s'}</span></div></div>`;
+  h+=`<div class="card hero"><small>Sobra prevista do mês</small><div class="grande ${(r.sobra-ceU)<0?'neg':''}">${fmt(r.sobra-ceU)}</div><div class="conta">Entradas ${fmt(r.entTot)} − Saídas ${fmt(r.saiTot)}${ceU>0?' − Cheque especial '+fmt(ceU):''}</div>${r.saiTot>0?`<div class="prog"><i style="width:${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}%"></i></div><div class="progtxt">${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}% das contas do mês já pagas</div>`:''}</div>`;
+  h+=`<div class="trio"><div class="mini"><small>Já entrou</small><b class="verde">${fmt(r.entRec)}</b><span>de ${fmt(r.entTot)}</span></div><div class="mini"><small>Já pagou</small><b>${fmt(r.saiPago)}</b><span>de ${fmt(r.saiTot)}</span></div><div class="mini ${(r.falta+ceU)>0?'alerta':''}"><small>Falta pagar</small><b>${fmt(r.falta+ceU)}</b><span>${r.nFalta} conta${r.nFalta===1?'':'s'}${ceU>0?' + cheque esp.':''}</span></div></div>`;
   if(atras.length)h+=`<button class="alertaFaixa" data-ir-atrasadas="1">⚠️ ${atras.length} conta${atras.length>1?'s':''} atrasada${atras.length>1?'s':''} (${fmt(totAtras)}) — toque para ver</button>`;
   // categorias
   const porCat={};
@@ -536,8 +570,10 @@ function telaResumo(){
   const nomes=Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a]);
   const A0=h;h="";
   h+=`<div class="card"><h2>Falta pagar neste mês</h2>`;
-  if(!falta.length)h+=`<div class="vazio">${r.saiTot?'Tudo pago neste mês. 🎉':'Nada lançado ainda. Toque no + para começar.'}</div>`;
+  const linhasCE=contasCE().map(c=>({c,u:Math.max(0,-saldoConta(c))})).filter(o=>o.u>0).map(o=>`<div class="linha faixa c-verm" data-ir-ce="1"><div class="corpo"><div class="nome">🏦 Cheque especial — ${esc(o.c.nome)}</div><div class="sub"><span class="pilula c-verm" style="padding:2px 8px;font-size:11.5px">Dívida em aberto</span> limite ${fmt(o.c.limite||0)}</div></div><div class="dir"><div class="val">${fmt(o.u)}</div></div></div>`).join('');
+  if(!falta.length&&!linhasCE)h+=`<div class="vazio">${r.saiTot?'Tudo pago neste mês. 🎉':'Nada lançado ainda. Toque no + para começar.'}</div>`;
   else h+=falta.slice(0,8).map(x=>{const st=situacao(x);return `<div class="linha faixa ${st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${x.nParc>1?` · ${x.parcN}/${x.nParc}`:''}</div><div class="sub"><span class="pilula ${st.cls}" style="padding:2px 8px;font-size:11.5px">${st.txt}</span> dia ${dataCurta(x.data)}${x.cartao?' · '+bolinhaCartao(x.cartao)+esc(x.cartao):''}</div></div><div class="val">${fmt(x.valor)}</div><button class="btn peq" data-pagar="${esc(x.id)}">Pagar</button></div>`;}).join('')+(falta.length>8?`<div class="dica" style="text-align:center">e mais ${falta.length-8} em Lançamentos</div>`:'');
+  h+=linhasCE;
   h+=`</div>`;
   const colFalta=h;h=A0;
   const fats=cartoes().map(c=>{const it=todas.filter(x=>x.cartao===c.nome&&x.mes===mes);const tot=it.reduce((s,x)=>s+x.valor,0);const ab=it.filter(x=>!x.pago).reduce((s,x)=>s+x.valor,0);return {c,tot,ab,n:it.length,venc:dataNoMes(mes,c.vence)};}).filter(f=>f.n>0);
@@ -1136,6 +1172,7 @@ async function abrirImportacao(){
   };
 }
 
+const usoCEtotal=()=>contasCE().reduce((t,c)=>t+Math.max(0,-saldoConta(c)),0);
 function resumoCE(){
   const cc=contasCE();if(!cc.length)return 'Saldo de cada conta e uso do limite';
   const sd=cc.map(saldoConta),tot=sd.reduce((t,v)=>t+v,0),neg=sd.reduce((t,v)=>t+Math.max(0,-v),0);
@@ -1952,6 +1989,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
