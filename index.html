@@ -288,7 +288,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.20.0';
+const VERSAO_APP = '3.21.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -997,7 +997,9 @@ function corInfo(c){
 }
 const gradCartao=i=>`linear-gradient(135deg,${i.c1},${i.c2})`;
 const bolinhaCartao=nome=>`<span class="cdot" style="background:${corInfo(nome).c1}"></span>`;
-function usoCartao(c){return movs().filter(x=>x.cartao===c.nome&&!x.pago).reduce((s,x)=>s+x.valor,0);}
+// recorrente (assinatura): só a fatura aberta (e as anteriores) consome o limite; as futuras entram quando a fatura delas abre
+function usaLimite(x,c){if(x.pago)return false;if(!x.rec)return true;return x.mes<=mesFatura(hojeISO(),c);}
+function usoCartao(c){return movs().filter(x=>x.cartao===c.nome&&usaLimite(x,c)).reduce((s,x)=>s+x.valor,0);}
 function cardVisual(c,detalhe){
   const usado=usoCartao(c),pc=c.limite>0?Math.min(100,usado/c.limite*100):0;
   const fat=movs().filter(x=>x.cartao===c.nome&&x.mes===mes).reduce((s,x)=>s+x.valor,0);
@@ -1040,8 +1042,16 @@ function telaCartaoDetalhe(c){
   h+=`</div>`;
   // parceladas em andamento
   const grupos={};
-  todos.filter(x=>x.nParc>1&&x.grupo).forEach(x=>{(grupos[x.grupo]=grupos[x.grupo]||[]).push(x);});
+  todos.filter(x=>x.nParc>1&&x.grupo&&!x.rec).forEach(x=>{(grupos[x.grupo]=grupos[x.grupo]||[]).push(x);});
   const andamento=Object.values(grupos).map(g=>g.sort((a,b)=>a.mes.localeCompare(b.mes))).filter(g=>g.some(x=>!x.pago));
+  const gr2={};
+  todos.filter(x=>x.rec&&x.grupo).forEach(x=>{(gr2[x.grupo]=gr2[x.grupo]||[]).push(x);});
+  const assin=Object.values(gr2).map(g=>g.sort((a,b)=>a.mes.localeCompare(b.mes))).filter(g=>g.some(x=>!x.pago));
+  if(assin.length){
+    h+=`<div class="card"><h2>🔁 Assinaturas recorrentes</h2><div class="dica" style="margin:0 0 8px">Só o valor do mês atual usa o limite do cartão.</div>`;
+    assin.forEach(g=>{const prox=g.find(x=>!x.pago);h+=`<div class="linha" data-edit="${esc(prox.id)}"><div class="corpo"><div class="nome">${esc(prox.desc)}</div><div class="sub">todo mês · próxima: ${dataCurta(prox.data)} · lançada até ${esc(mesCurto(g[g.length-1].mes))}/${g[g.length-1].mes.slice(0,4)}</div></div><div class="dir"><div class="val">${fmt(prox.valor)}</div><span class="dica" style="margin:0">por mês</span></div></div>`;});
+    h+=`</div>`;
+  }
   h+=`<div class="card"><h2>Compras parceladas em andamento</h2>`;
   if(!andamento.length)h+=`<div class="vazio">Nenhuma compra parcelada em aberto neste cartão.</div>`;
   else andamento.forEach(g=>{
@@ -1494,7 +1504,7 @@ function novoLancamento(){
     $s('#bloco-n').classList.toggle('oculto',!mostraN);
     $s('#bloco-vm').classList.toggle('oculto',f.modo!=='parc');
     $s('#rot-n').textContent=f.modo==='parc'?'Quantas parcelas?':'Por quantos meses?';
-    $s('#dica-n').textContent=f.modo==='rec'?'Cria o mesmo valor em cada mês (conta fixa, assinatura). Você pode editar uma parcela ou todas depois.':prevParc();
+    $s('#dica-n').textContent=f.modo==='rec'?(cart?'Assinatura: lança o mesmo valor em cada fatura, mas só o valor do mês atual usa o limite do cartão. O mês seguinte entra no limite quando a fatura dele abrir (no fechamento).':'Cria o mesmo valor em cada mês (conta fixa, assinatura). Você pode editar uma parcela ou todas depois.'):prevParc();
     $s('#dica-fatura').textContent='';
     if(cart){const c=cs.find(x=>x.nome===f.cartao);if(c){const m0=mesFatura($s('#f-data').value||hojeISO(),c);$s('#dica-fatura').textContent='Primeira fatura: '+nomeMes(m0)+' (vence dia '+c.vence+')';}}
     if(emp){const peg=f.sent==='peguei';$s('#emp-rot-quem').textContent=peg?'Com quem você pegou? (banco, pessoa)':'Para quem você emprestou?';$s('#emp-rot-din').textContent=peg?'Lançar também o dinheiro que entrou':'Lançar também o dinheiro que saiu';$$('#emp-sent .chip',s).forEach(b=>b.classList.toggle('on',b.dataset.s===f.sent));calcParcela();}
@@ -1589,10 +1599,10 @@ function novoLancamento(){
       const val=i=>(f.modo==='parc'&&f.vm==='total')?((i===n-1?totC-base*(n-1):base)/100):valor;
       if(cart){
         const m0=mesFatura(data,cart);
-        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:'saida',forma:'Cartão',desc,valor:val(i),cat,quem:f.quem,cartao:cart.nome,compra:data,data:dataNoMes(mi,cart.vence),mes:mi,pago:false,dataPag:'',parcN:i+1,nParc:n,grupo});}
+        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:'saida',forma:'Cartão',desc,valor:val(i),cat,quem:f.quem,cartao:cart.nome,compra:data,data:dataNoMes(mi,cart.vence),mes:mi,pago:false,dataPag:'',parcN:i+1,nParc:n,grupo,rec:f.modo==='rec'});}
       }else{
         const pago=$s('#f-pago').checked,m0=mesDe(data),dia=parseInt(data.slice(8,10),10);
-        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:f.conta||'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo});}
+        for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:f.conta||'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo,rec:f.modo==='rec'});}
       }
     }
     btn.disabled=true;btn.textContent='Salvando…';
@@ -1623,6 +1633,7 @@ function abrirEdicao(id){
     ${(x.origem==='financiamento'&&x.amortParc!==undefined)?`<div class="dica">Nesta parcela: amortização ${fmt(x.amortParc)} · juros ${fmt(x.jurosParc)}${x.valor-x.amortParc-x.jurosParc>0.009?' · seguro/taxas '+fmt(x.valor-x.amortParc-x.jurosParc):''}</div>`:''}
     ${cart?`<div class="dica">💳 ${esc(x.cartao)} · comprou em ${dataCurta(x.compra)} · fatura de ${esc(nomeMes(x.mes))}</div>`:`<label class="rot">Data (vencimento)</label><input id="e-data" type="date" value="${esc(x.data)}">${serie?'<div class="dica">Nas outras parcelas muda só o dia do mês.</div>':''}`}
     ${(!cart&&contasCE().length)?`<label class="rot">Conta</label><select id="e-conta">${optsConta(x.conta||'')}</select>`:''}
+    ${(cart&&serie)?`<label class="interr"><span>Assinatura recorrente (só o mês atual usa o limite)</span><input type="checkbox" id="e-rec" ${x.rec?'checked':''}></label>`:''}
     <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
     <label class="rot">Quem</label><select id="e-quem">${pessoas().map(p=>`<option ${p===x.quem?'selected':''}>${esc(p)}</option>`).join('')}${pessoas().includes(x.quem)?'':`<option selected>${esc(x.quem)}</option>`}</select>
     <div class="acoes">
@@ -1646,6 +1657,7 @@ function abrirEdicao(id){
     for(const a of alvos){
       const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem});
       if($s('#e-conta'))n.conta=$s('#e-conta').value;
+      if($s('#e-rec'))n.rec=$s('#e-rec').checked;
       if(a.id===x.id){
         if(pg!==!!x.pago){n.pago=pg;n.dataPag=pg?hojeISO():'';}
         if(!cart){n.data=novaData;n.mes=mesDe(novaData);}
@@ -1989,6 +2001,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
