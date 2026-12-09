@@ -316,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.27.0';
+const VERSAO_APP = '3.28.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1071,6 +1071,20 @@ const gradCartao=i=>`linear-gradient(135deg,${i.c1},${i.c2})`;
 const bolinhaCartao=nome=>`<span class="cdot" style="background:${corInfo(nome).c1}"></span>`;
 // recorrente (assinatura): só a fatura aberta (e as anteriores) consome o limite; as futuras entram quando a fatura delas abre
 function usaLimite(x,c){if(x.pago)return false;if(!x.rec)return true;return x.mes<=mesFatura(hojeISO(),c);}
+// séries de cartão com parcelas iguais que podem ser assinatura (lançadas antes da opção existir)
+function candidatasAssinatura(c){
+  const gr={};
+  movs().filter(x=>x.cartao===c.nome&&x.grupo&&x.nParc>=6&&!x.rec&&!x.recNao).forEach(x=>{(gr[x.grupo]=gr[x.grupo]||[]).push(x);});
+  return Object.values(gr).filter(g=>g.length>=6&&g.some(x=>!x.pago)&&g.every(x=>Math.abs(x.valor-g[0].valor)<0.011)).map(g=>g.sort((a,b)=>a.mes.localeCompare(b.mes)));
+}
+function bannerAssinatura(cartoes_){
+  let h='';
+  cartoes_.forEach(c=>candidatasAssinatura(c).forEach(g=>{
+    const ab=g.filter(x=>!x.pago),tot=ab.reduce((t,x)=>t+x.valor,0),gid=g[0].grupo;
+    h+=`<div class="card" style="border:2px solid #F28C28"><b>🔁 "${esc(g[0].desc)}" é uma assinatura?</b><div class="dica" style="margin:6px 0 10px">${g.length} lançamentos iguais de ${fmt(g[0].valor)} no ${esc(c.nome)}. Do jeito que está, ele usa <b>${fmt(tot)}</b> do limite. Se for assinatura, passa a usar só <b>${fmt(g[0].valor)}</b> (o mês atual).</div><div class="acoes" style="grid-template-columns:1fr 1fr;margin-top:0"><button class="btn" data-rec-sim="${esc(gid)}">Sim, é assinatura</button><button class="btn sec" data-rec-nao="${esc(gid)}">Não, é parcelado</button></div></div>`;
+  }));
+  return h;
+}
 function usoCartao(c){return movs().filter(x=>x.cartao===c.nome&&usaLimite(x,c)).reduce((s,x)=>s+x.valor,0);}
 function cardVisual(c,detalhe){
   const usado=usoCartao(c),pc=c.limite>0?Math.min(100,usado/c.limite*100):0;
@@ -1090,6 +1104,7 @@ function telaCartoes(){
   let h=topoMes();
   if(!cs.length)h+=`<div class="card"><div class="vazio">Nenhum cartão cadastrado.<br>Cadastre para controlar compras, parcelas e fatura.</div></div>`;
   else h+=`<div class="grade-cartoes">${cs.map(c=>cardVisual(c)).join('')}</div>`;
+  h+=bannerAssinatura(cs);
   h+=`<button class="btn sec" data-novo-cartao="1">+ Cadastrar cartão</button>`;
   h+=`<div class="dica" style="margin-top:12px">Toque em um cartão para ver a fatura, as compras parceladas e o limite. A compra entra no mês em que a fatura vence (conforme o dia de fechamento).</div>`;
   return h;
@@ -1105,6 +1120,7 @@ function telaCartaoDetalhe(c){
   if(c.limite>0)h+=`<div class="num3"><div><small>Limite total</small><b>${fmt(c.limite)}</b></div><div><small>Usado</small><b class="verm">${fmt(usado)}</b></div><div><small>Disponível</small><b class="verde">${fmt(disp)}</b></div></div><div class="barra" style="height:12px;margin-top:12px"><i class="${pc>90?'verm':pc>70?'amb':''}" style="width:${pc}%"></i></div><div class="dica">${Math.round(pc)}% do limite em uso (compras não pagas, inclusive parcelas futuras; assinaturas recorrentes contam só o mês atual).</div>`;
   else h+=`<div class="num3" style="grid-template-columns:1fr"><div><small>Em uso (compras não pagas)</small><b class="verm">${fmt(usado)}</b></div></div><div class="dica">Informe o limite em Editar para ver o quanto ainda dá para gastar.</div>`;
   h+=`</div>`;
+  h+=bannerAssinatura([c]);
   // mês
   h+=`<div class="topo" style="margin-top:4px"><button class="btn-ic" data-mes="-1" aria-label="Mês anterior">‹</button><div class="mes">${esc(nomeMes(mes).replace(/^./,x=>x.toUpperCase()))}</div><button class="btn-ic" data-mes="1" aria-label="Próximo mês">›</button></div>`;
   h+=`<div class="card"><h2>Fatura do mês — vence ${dataCurta(dataNoMes(mes,c.vence))}</h2><div style="font-size:28px;font-weight:800">${fmt(tot)}</div>${itens.length?(aberto>0?`<div class="dica verm">Falta pagar ${fmt(aberto)}</div><div class="acoes"><button class="btn" data-pagar-fatura="${esc(c.id)}">Pagar fatura (${fmt(aberto)})</button></div>`:'<div class="dica verde">Fatura paga ✔</div>'):'<div class="dica">Nenhuma compra nesta fatura.</div>'}</div>`;
@@ -1398,6 +1414,8 @@ function ligarTela(){
   const ib=$('#in-busca');if(ib)ib.oninput=()=>{busca=ib.value;const pos=ib.selectionStart;render();const n=$('#in-busca');n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}};
   const ia=$('[data-ir-atrasadas]',c);if(ia)ia.onclick=()=>{aba='lista';filtroLista='atrasadas';render();};
   $$('[data-pagar-fatura]',c).forEach(b=>b.onclick=()=>pagarFatura(b.dataset.pagarFatura));
+  $$('[data-rec-sim]',c).forEach(b=>b.onclick=()=>{const g=movs().filter(x=>x.grupo===b.dataset.recSim);agir(async()=>{for(const a of g){const n=Object.assign({},a,{rec:true});await db.atualizar(n);Object.assign(a,n);}render();},'Pronto! Agora só o mês atual usa o limite.');});
+  $$('[data-rec-nao]',c).forEach(b=>b.onclick=()=>{const g=movs().filter(x=>x.grupo===b.dataset.recNao);agir(async()=>{for(const a of g){const n=Object.assign({},a,{recNao:true});await db.atualizar(n);Object.assign(a,n);}render();},'Certo, continua como parcelado.');});
   $$('[data-fat-ed]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();abrirEdicao(b.dataset.fatEd);});
   $$('[data-fat-del]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();excluirLanc(b.dataset.fatDel);});
   $$('[data-fat-rec]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();tornarAssinatura(b.dataset.fatRec);});
@@ -2103,6 +2121,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
