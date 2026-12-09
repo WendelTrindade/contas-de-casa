@@ -107,6 +107,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 .mini small{display:block;color:var(--suave);font-size:12px;font-weight:600}
 .mini b{display:block;font-size:clamp(13px,4.3vw,17px);margin:2px 0;white-space:nowrap}
 .mini span{font-size:11px;color:var(--suave)}
+.mini.tocar{cursor:pointer}.mini.tocar:active{transform:scale(.98)}
 .mini.alerta b{color:var(--vermelho)}
 .verde{color:var(--verde)} .verm{color:var(--vermelho)}
 .linha{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--linha)}
@@ -288,7 +289,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.21.0';
+const VERSAO_APP = '3.22.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -562,7 +563,7 @@ function telaResumo(){
   let h=topoMes()+cardCE();
   if(!todas.length)h+=`<div class="card" style="text-align:center"><b>Ainda não há lançamentos</b><div class="dica" style="margin:6px 0 12px">Toque no + para lançar, ou veja o sistema funcionando com dados fictícios.</div><button class="btn sec" id="btn-exemplo-vazio">Carregar dados de exemplo</button></div>`;
   h+=`<div class="card hero"><small>Sobra prevista do mês</small><div class="grande ${(r.sobra-ceU)<0?'neg':''}">${fmt(r.sobra-ceU)}</div><div class="conta">Entradas ${fmt(r.entTot)} − Saídas ${fmt(r.saiTot)}${ceU>0?' − Cheque especial '+fmt(ceU):''}</div>${r.saiTot>0?`<div class="prog"><i style="width:${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}%"></i></div><div class="progtxt">${Math.min(100,Math.round(r.saiPago/r.saiTot*100))}% das contas do mês já pagas</div>`:''}</div>`;
-  h+=`<div class="trio"><div class="mini"><small>Já entrou</small><b class="verde">${fmt(r.entRec)}</b><span>de ${fmt(r.entTot)}</span></div><div class="mini"><small>Já pagou</small><b>${fmt(r.saiPago)}</b><span>de ${fmt(r.saiTot)}</span></div><div class="mini ${(r.falta+ceU)>0?'alerta':''}"><small>Falta pagar</small><b>${fmt(r.falta+ceU)}</b><span>${r.nFalta} conta${r.nFalta===1?'':'s'}${ceU>0?' + cheque esp.':''}</span></div></div>`;
+  h+=`<div class="trio"><div class="mini tocar" data-det="entrou"><small>Já entrou</small><b class="verde">${fmt(r.entRec)}</b><span>de ${fmt(r.entTot)}</span></div><div class="mini tocar" data-det="pagou"><small>Já pagou</small><b>${fmt(r.saiPago)}</b><span>de ${fmt(r.saiTot)}</span></div><div class="mini tocar ${(r.falta+ceU)>0?'alerta':''}" data-det="falta"><small>Falta pagar</small><b>${fmt(r.falta+ceU)}</b><span>${r.nFalta} conta${r.nFalta===1?'':'s'}${ceU>0?' + cheque esp.':''}</span></div></div>`;
   if(atras.length)h+=`<button class="alertaFaixa" data-ir-atrasadas="1">⚠️ ${atras.length} conta${atras.length>1?'s':''} atrasada${atras.length>1?'s':''} (${fmt(totAtras)}) — toque para ver</button>`;
   // categorias
   const porCat={};
@@ -932,6 +933,40 @@ function periodoItens(modo,data){
   else if(modo==='mes'){const ym=mesDe(data);it=l.filter(x=>x.data.slice(0,7)===ym);tit=capa(nomeMes(ym));}
   else{const y=data.slice(0,4);it=l.filter(x=>x.data.slice(0,4)===y);tit='Ano '+y;}
   return {it:it.sort((a,b)=>a.data.localeCompare(b.data)||a.desc.localeCompare(b.desc)),tit};
+}
+function abrirDetResumo(tipo){
+  const l=movs().filter(x=>x.mes===mes).sort((a,b)=>a.data.localeCompare(b.data));
+  const soma=a=>a.reduce((t,x)=>t+(Number(x.valor)||0),0);
+  const lin=x=>linhaMov(x).replace(/<button class="pil-btn"[^>]*>(.*?)<\/button>/,'$1').replace(/<button class="lixo"[^>]*>.*?<\/button>/,'');
+  const sec=(tit,tot,arr,cor,vazio)=>`<div style="display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px"><b>${tit}</b><b style="${cor?'color:'+cor:''}">${fmt(tot)}</b></div>`+(arr.length?arr.map(lin).join(''):`<div class="dica" style="margin:4px 0">${vazio}</div>`);
+  const ent=l.filter(x=>x.tipo==='entrada'),sai=l.filter(x=>x.tipo==='saida');
+  let tit,h='';
+  if(tipo==='entrou'){
+    tit='Entradas de '+nomeMes(mes);
+    const rec=ent.filter(x=>x.pago),pen=ent.filter(x=>!x.pago);
+    h+=`<div class="dica" style="margin:0">Total previsto no mês: <b>${fmt(soma(ent))}</b> · já recebido <b>${fmt(soma(rec))}</b> · falta receber <b>${fmt(soma(pen))}</b></div>`;
+    h+=sec('✅ Já recebido',soma(rec),rec,'var(--verde, #16906F)','Nada recebido ainda neste mês.');
+    h+=sec('⏳ Ainda a receber',soma(pen),pen,'','Tudo recebido. 🎉');
+  }else if(tipo==='pagou'){
+    tit='Pagamentos de '+nomeMes(mes);
+    const pg=sai.filter(x=>x.pago),pen=sai.filter(x=>!x.pago);
+    h+=`<div class="dica" style="margin:0">Total de saídas do mês: <b>${fmt(soma(sai))}</b> · já pago <b>${fmt(soma(pg))}</b> · falta pagar <b>${fmt(soma(pen))}</b></div>`;
+    const porCat={};pg.forEach(x=>{porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+x.valor;});
+    const cs=Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a]);
+    if(cs.length)h+=`<div style="margin:10px 0 0;font-size:13px;color:var(--suave)">Por categoria: ${cs.map(c=>esc(c)+' '+fmt(porCat[c])).join(' · ')}</div>`;
+    h+=sec('✅ Já pago',soma(pg),pg,'','Nada pago ainda neste mês.');
+  }else{
+    tit='O que falta pagar em '+nomeMes(mes);
+    const pen=sai.filter(x=>!x.pago),atr=pen.filter(x=>x.data<hojeISO()),ok=pen.filter(x=>x.data>=hojeISO());
+    const ces=contasCE().map(c=>({c,u:Math.max(0,-saldoConta(c))})).filter(o=>o.u>0),ceT=ces.reduce((t,o)=>t+o.u,0);
+    h+=`<div class="dica" style="margin:0">Contas em aberto <b>${fmt(soma(pen))}</b>${ceT>0?` + cheque especial <b>${fmt(ceT)}</b>`:''} = <b>${fmt(soma(pen)+ceT)}</b></div>`;
+    if(atr.length)h+=sec('⚠️ Atrasadas',soma(atr),atr,'#D63C3C','');
+    h+=sec('📅 A vencer',soma(ok),ok,'','Nada a vencer neste mês.');
+    if(ceT>0)h+=`<div style="display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px"><b>🏦 Cheque especial em uso</b><b style="color:#D63C3C">${fmt(ceT)}</b></div>`+ces.map(o=>`<div class="linha" data-ir-ce="1"><div class="corpo"><div class="nome">${esc(o.c.nome)}</div><div class="sub">limite ${fmt(o.c.limite||0)} · dívida em aberto</div></div><div class="dir"><div class="val">${fmt(o.u)}</div></div></div>`).join('');
+  }
+  const s=sheet(tit,`<div style="max-height:68vh;overflow:auto">${h}</div>`);
+  $$('[data-edit]',s).forEach(e=>e.onclick=()=>abrirDetalhe(e.dataset.edit));
+  $$('[data-ir-ce]',s).forEach(e=>e.onclick=()=>{fecharSheet();aba='mais';maisSub='ce';render();});
 }
 function abrirPeriodo(modo,data){
   const {it,tit}=periodoItens(modo,data);
@@ -1310,6 +1345,7 @@ function ligarTela(){
   $$('[data-cal-abrir-dia]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calAbrirDia;calModo='dia';render();abrirPeriodo('dia',calData);});
   $$('[data-cal-ir]',c).forEach(b=>b.onclick=()=>{calData=b.dataset.calIr+'-01';mes=b.dataset.calIr;calModo='mes';render();abrirPeriodo('mes',calData);});
   $$('[data-cal-resumo]',c).forEach(b=>b.onclick=()=>abrirPeriodo(calModo,calData));
+  $$('[data-det]',c).forEach(b=>b.onclick=()=>abrirDetResumo(b.dataset.det));
   $$('[data-tema]',c).forEach(b=>b.onclick=()=>{guardar('cdc3_tema',b.dataset.tema);aplicarTema();render();});
   const bia=$('#btn-importar-antigo');if(bia)bia.onclick=abrirImportacao;
   const vm=$('#btn-voltar-mais');if(vm)vm.onclick=()=>{maisSub=null;render();};
@@ -2001,6 +2037,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
