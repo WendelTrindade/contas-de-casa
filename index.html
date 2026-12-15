@@ -316,13 +316,26 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.30.0';
+const VERSAO_APP = '3.31.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
 const COLECAO = 'lancamentos';
 const CATS_PADRAO = ['Moradia','Alimentação','Transporte','Saúde','Educação','Lazer','Roupas','Contas e assinaturas','Pets','Outros','Salário'];
-const PESSOAS = ['Wendel','Joseane'];
+let PESSOAS = ['Wendel','Joseane'];
+const EMAIL_DOM = '@contas-de-casa.app';
+/* espaços: cada pessoa tem o seu; o administrador (login familia) enxerga o principal e gerencia os outros */
+let ESP = ler('cdc_esp')||'';            // identificador do espaço (uid no Firebase; no teste, o nome do usuário)
+let ADMIN = ler('cdc_admin')!=='0';       // true = espaço principal da família
+let ESP_NOME = ler('cdc_espnome')||'';
+function definirEspaco(esp,admin,nome){
+  ESP=esp;ADMIN=!!admin;ESP_NOME=nome||'';
+  guardar('cdc_esp',ESP);guardar('cdc_admin',ADMIN?'1':'0');guardar('cdc_espnome',ESP_NOME);
+  PESSOAS=ADMIN?['Wendel','Joseane']:[ESP_NOME||'Eu'];
+  try{document.title=ADMIN?'Contas de Casa':'Contas de Casa — '+ESP_NOME;}catch(e){}
+}
+const pertence=x=>x.kind!=='espaco'&&x.esp!=='_admin'&&(ADMIN?(!x.esp||x.esp===ESP):x.esp===ESP);
+const nomeUsuario=u=>String(u||'').trim().toLowerCase().replace(/@.*$/,'');
 
 const $ = (s,r)=>(r||document).querySelector(s);
 const $$ = (s,r)=>Array.from((r||document).querySelectorAll(s));
@@ -412,14 +425,14 @@ async function autenticar(email,senha){
   const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+FIREBASE_CONFIG.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:senha,returnSecureToken:true})});
   const d=await r.json();
   if(!r.ok){const c=d&&d.error&&d.error.message||'';throw new Error(/TOO_MANY/.test(c)?'Muitas tentativas. Aguarde alguns minutos.':/DISABLED/.test(c)?'Este acesso foi desativado.':'Usuário ou senha incorretos.');}
-  idToken=d.idToken;refreshToken=d.refreshToken;guardar('cdc_refresh',refreshToken);
+  idToken=d.idToken;refreshToken=d.refreshToken;guardar('cdc_refresh',refreshToken);return d.localId;
 }
 async function renovarToken(){
   const rt=ler('cdc_refresh');if(!rt)return false;
   try{
     const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FIREBASE_CONFIG.apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(rt)});
     const d=await r.json();if(!r.ok)return false;
-    idToken=d.id_token;refreshToken=d.refresh_token;guardar('cdc_refresh',refreshToken);return true;
+    idToken=d.id_token;refreshToken=d.refresh_token;guardar('cdc_refresh',refreshToken);if(!ESP&&d.user_id){ESP=d.user_id;guardar('cdc_esp',ESP);}return true;
   }catch(e){return false;}
 }
 const BASE=()=>'https://firestore.googleapis.com/v1/projects/'+FIREBASE_CONFIG.projectId+'/databases/(default)/documents';
@@ -434,16 +447,44 @@ async function erroDe(r){const d=await r.json().catch(()=>null);return new Error
 
 function testeLer(){try{return JSON.parse(ler('cdc3_docs')||'[]');}catch(e){return [];}}
 function testeGravar(a){guardar('cdc3_docs',JSON.stringify(a));}
+function testeUsuarios(){try{return JSON.parse(ler('cdc3_users')||'[]');}catch(e){return [];}}
+async function criarUsuarioFirebase(usuario,senha){
+  if(TESTE){
+    const us=testeUsuarios();if(us.some(x=>x.usuario===usuario)||usuario==='familia')throw new Error('Este usuário já existe.');
+    us.push({usuario,senha});guardar('cdc3_users',JSON.stringify(us));return usuario;
+  }
+  const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+FIREBASE_CONFIG.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:usuario+EMAIL_DOM,password:senha,returnSecureToken:true})});
+  const d=await r.json();
+  if(!r.ok){const c=d&&d.error&&d.error.message||'';
+    throw new Error(/EMAIL_EXISTS/.test(c)?'Este usuário já existe.':/WEAK_PASSWORD/.test(c)?'Senha fraca: use pelo menos 6 caracteres.':/OPERATION_NOT_ALLOWED/.test(c)?'O Firebase não está liberando novos usuários. É preciso ativar "E-mail/senha" no console do Firebase.':'Não foi possível criar o usuário ('+c+').');}
+  return d.localId;
+}
+async function trocarMinhaSenha(nova){
+  if(TESTE){if(ADMIN)throw new Error('No arquivo de teste a senha da família não muda.');const us=testeUsuarios();const u=us.find(x=>x.usuario===ESP);if(u){u.senha=nova;guardar('cdc3_users',JSON.stringify(us));}return;}
+  const f=async()=>fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key='+FIREBASE_CONFIG.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken,password:nova,returnSecureToken:true})});
+  let r=await f();if(!r.ok&&await renovarToken())r=await f();
+  const d=await r.json();
+  if(!r.ok){const c=d&&d.error&&d.error.message||'';throw new Error(/WEAK_PASSWORD/.test(c)?'Senha fraca: use pelo menos 6 caracteres.':/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(c)?'Por segurança, saia e entre de novo antes de trocar a senha.':'Não foi possível trocar a senha.');}
+  idToken=d.idToken;refreshToken=d.refreshToken;guardar('cdc_refresh',refreshToken);
+}
 const db={
   async listar(){
-    if(TESTE)return testeLer();
-    const r=await fs(':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:COLECAO}],where:{fieldFilter:{field:{fieldPath:'v3'},op:'EQUAL',value:{booleanValue:true}}}}})});
+    if(TESTE)return testeLer().filter(pertence);
+    const fv3={fieldFilter:{field:{fieldPath:'v3'},op:'EQUAL',value:{booleanValue:true}}};
+    const where=ADMIN?fv3:{compositeFilter:{op:'AND',filters:[fv3,{fieldFilter:{field:{fieldPath:'esp'},op:'EQUAL',value:{stringValue:ESP}}}]}};
+    const r=await fs(':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:COLECAO}],where}})});
     if(!r.ok)throw await erroDe(r);
     const d=await r.json();
-    return d.filter(x=>x.document).map(x=>deCampos(x.document));
+    return d.filter(x=>x.document).map(x=>deCampos(x.document)).filter(pertence);
+  },
+  async listarEspacos(){
+    if(TESTE)return testeLer().filter(x=>x.kind==='espaco');
+    const r=await fs(':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:COLECAO}],where:{fieldFilter:{field:{fieldPath:'kind'},op:'EQUAL',value:{stringValue:'espaco'}}}}})});
+    if(!r.ok)throw await erroDe(r);
+    return (await r.json()).filter(x=>x.document).map(x=>deCampos(x.document));
   },
   async criar(o){
-    o=Object.assign({},o,{v3:true});
+    o=Object.assign({esp:ESP||'principal'},o,{v3:true});
     if(TESTE){const a=testeLer();o.id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);a.push(o);testeGravar(a);return o;}
     const r=await fs('/'+COLECAO,{method:'POST',body:JSON.stringify(paraCampos(o))});
     if(!r.ok)throw await erroDe(r);
@@ -1220,6 +1261,29 @@ function telaCartaoDetalhe(c){
   return h;
 }
 let maisSub=null;
+let espacosLista=[],espacosCarregando=false;
+async function carregarEspacos(){espacosCarregando=true;render();try{espacosLista=(await db.listarEspacos()).sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));}catch(e){toast(e.message);}espacosCarregando=false;render();}
+function novoEspaco(){
+  const s=sheet('Novo espaço',`<label class="rot">Nome da pessoa</label><input id="ne-nome" placeholder="Ex.: Dona Maria" autocomplete="off"><label class="rot">Usuário para entrar (sem espaço, só letras e números)</label><input id="ne-user" placeholder="Ex.: mae" autocapitalize="none" autocomplete="off"><label class="rot">Senha (mínimo 6 caracteres)</label><input id="ne-senha" placeholder="Senha" autocomplete="off"><div class="acoes"><button class="btn" id="ne-ok">Criar espaço</button></div>`);
+  $('#ne-ok',s).onclick=()=>agir(async()=>{
+    const nome=$('#ne-nome',s).value.trim(),user=$('#ne-user',s).value.trim().toLowerCase(),senha=$('#ne-senha',s).value;
+    if(!nome)throw new Error('Digite o nome da pessoa.');
+    if(!/^[a-z0-9]{3,20}$/.test(user))throw new Error('Usuário: de 3 a 20 letras minúsculas ou números, sem espaço.');
+    if(senha.length<6)throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+    const uid=await criarUsuarioFirebase(user,senha);
+    await db.criar({kind:'espaco',esp:'_admin',nome,usuario:user,uid,ativo:true});
+    fecharSheet();toast('Espaço criado. Passe o usuário e a senha para a pessoa.');carregarEspacos();
+  });
+}
+function trocarSenhaForm(){
+  const s=sheet('Trocar minha senha',`<label class="rot">Nova senha (mínimo 6 caracteres)</label><input id="ts-nova" type="password" autocomplete="new-password"><label class="rot">Repita a nova senha</label><input id="ts-rep" type="password" autocomplete="new-password"><div class="acoes"><button class="btn" id="ts-ok">Salvar nova senha</button></div>`);
+  $('#ts-ok',s).onclick=()=>agir(async()=>{
+    const a=$('#ts-nova',s).value,b=$('#ts-rep',s).value;
+    if(a.length<6)throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+    if(a!==b)throw new Error('As duas senhas não são iguais.');
+    await trocarMinhaSenha(a);fecharSheet();toast('Senha trocada.');
+  });
+}
 function baseLink(){return location.origin+location.pathname.replace(/index\.html$/,'');}
 function linkPara(ir,quem){return baseLink()+'?'+ir+(quem?'&quem='+encodeURIComponent(quem):'');}
 /* ---------- trazer os dados do sistema antigo ---------- */
@@ -1429,6 +1493,13 @@ function telaMais(){
     });
     return h;
   }
+  if(maisSub==='espacos'){
+    let h=voltar+`<div class="card"><h2>Espaços separados</h2><div class="dica" style="margin:0 0 10px">Cada espaço tem usuário e senha próprios e os dados ficam separados dos da família: quem entra num espaço não vê os outros. Você, como administrador, entra com o usuário <b>familia</b>.</div><div class="acoes" style="margin-top:0"><button class="btn" id="btn-novo-espaco">➕ Criar novo espaço</button></div></div>`;
+    if(espacosCarregando)return h+`<div class="card"><div class="dica">Carregando…</div></div>`;
+    if(!espacosLista.length)return h+`<div class="card"><div class="dica">Nenhum espaço criado ainda.</div></div>`;
+    h+=`<div class="card"><h2>Espaços criados</h2>`+espacosLista.map(e=>`<div class="linha"><div class="corpo"><div class="nome">${esc(e.nome)}</div><div class="sub">Usuário: ${esc(e.usuario)} · ${e.ativo===false?'⛔ desativado':'✅ ativo'}</div></div><button class="btn sec peq" data-esp-ativo="${esc(e.id)}">${e.ativo===false?'Reativar':'Desativar'}</button></div>`).join('')+`</div>`;
+    return h;
+  }
   if(maisSub==='dados'){
     let h=voltar;
     h+=`<div class="card"><h2>Dados do sistema antigo</h2><div class="dica" style="margin:0 0 10px">Traz para cá os lançamentos, cartões e metas que você tinha na versão anterior. Só copia: nada do sistema antigo é apagado. Dá para repetir sem duplicar.</div><button class="btn sec" id="btn-importar-antigo">Procurar dados antigos</button></div>`;
@@ -1442,18 +1513,22 @@ function telaMais(){
     <button class="item" data-mais="ce"><span class="ic">🏦</span><span class="tx"><b>Contas e cheque especial</b><span>${resumoCE()}</span></span><span class="seta">›</span></button>
     <button class="item" data-mais="cats"><span class="ic">🏷️</span><span class="tx"><b>Categorias e limites</b><span>${cs.length} categorias · ${nLim} com limite</span></span><span class="seta">›</span></button>
     <button class="item" data-mais="links"><span class="ic">🔗</span><span class="tx"><b>Links de acesso</b><span>Um link por pessoa para lançar compras direto</span></span><span class="seta">›</span></button>
+    ${ADMIN?`<button class="item" data-mais="espacos"><span class="ic">👥</span><span class="tx"><b>Espaços (outras pessoas)</b><span>Crie um acesso separado, por exemplo para sua mãe</span></span><span class="seta">›</span></button>`:''}
     <button class="item" data-mais="dados"><span class="ic">💾</span><span class="tx"><b>Cópia de segurança e exemplo</b><span>Baixar, restaurar ou carregar dados fictícios</span></span><span class="seta">›</span></button>
     <button class="item" id="btn-olho"><span class="ic">${ocultar?'🙈':'👁️'}</span><span class="tx"><b>Esconder valores</b><span>${ocultar?'Valores escondidos — toque para mostrar':'Útil para usar em público'}</span></span></button>
   </div>`;
   h+=`<div class="card"><h2>Aparência</h2><div class="seg" id="seg-tema">${[['auto','🌓 Automático'],['claro','☀️ Claro'],['escuro','🌙 Escuro']].map(t=>`<button class="${temaAtual()===t[0]?'on':''}" data-tema="${t[0]}">${t[1]}</button>`).join('')}</div><div class="dica">Automático segue o modo do seu celular ou computador.</div></div>`;
-  h+=`<div class="card"><h2>Conta</h2><div class="acoes" style="margin-top:0"><button class="btn" data-instalar="1" id="btn-inst-mais">📲 Instalar como aplicativo</button><button class="btn sec" id="btn-sair">Sair</button></div><div class="dica" style="text-align:center;margin-top:12px">Contas de Casa versão ${VERSAO_APP}${TESTE?' (teste)':''}</div></div>`;
+  h+=`<div class="card"><h2>Conta</h2><div class="dica" style="margin:0 0 10px">Você está no espaço: <b>${esc(ADMIN?'Família (principal)':ESP_NOME)}</b></div><div class="acoes" style="margin-top:0">${ADMIN&&!TESTE?'':'<button class="btn sec" id="btn-trocar-senha">🔑 Trocar minha senha</button>'}<button class="btn" data-instalar="1" id="btn-inst-mais">📲 Instalar como aplicativo</button><button class="btn sec" id="btn-sair">Sair</button></div><div class="dica" style="text-align:center;margin-top:12px">Contas de Casa versão ${VERSAO_APP}${TESTE?' (teste)':''}</div></div>`;
   h+=`<div class="card zona-perigo"><h2>Zona de perigo</h2><div class="dica" style="margin:0 0 10px">Apaga todos os lançamentos, cartões e metas deste sistema. Não tem como desfazer — baixe uma cópia antes.</div><button class="btn perigo" id="btn-limpar">Apagar todos os lançamentos</button></div>`;
   return h;
 }
 /* ---------- ligações ---------- */
 function ligarTela(){
   const c=$('#conteudo');
-  $$('[data-mais]',c).forEach(b=>b.onclick=()=>{maisSub=b.dataset.mais;render();window.scrollTo(0,0);});
+  $$('[data-mais]',c).forEach(b=>b.onclick=()=>{maisSub=b.dataset.mais;if(maisSub==='espacos'){carregarEspacos();}else render();window.scrollTo(0,0);});
+  const bne=$('#btn-novo-espaco');if(bne)bne.onclick=novoEspaco;
+  const bts=$('#btn-trocar-senha');if(bts)bts.onclick=trocarSenhaForm;
+  $$('[data-esp-ativo]',c).forEach(b=>b.onclick=()=>agir(async()=>{const e=espacosLista.find(x=>x.id===b.dataset.espAtivo);if(!e)return;const n=Object.assign({},e,{ativo:e.ativo===false});await db.atualizar(n);Object.assign(e,n);render();},'Pronto.'));
   $$('[data-nova-conta]',c).forEach(b=>b.onclick=()=>formConta());
   $$('[data-edit-conta]',c).forEach(b=>b.onclick=()=>formConta(b.dataset.editConta));
   $$('[data-ir-ce]',c).forEach(b=>b.onclick=()=>{aba='mais';maisSub='ce';render();window.scrollTo(0,0);});
@@ -2167,7 +2242,7 @@ function limparTudo(){
     }
   };
 }
-function sair(){if(!confirm('Sair do sistema e voltar para a tela de login?'))return;try{localStorage.removeItem('cdc_refresh');localStorage.removeItem('cdc3_sessao');}catch(e){}idToken=null;location.reload();}
+function sair(){if(!confirm('Sair do sistema e voltar para a tela de login?'))return;try{['cdc_refresh','cdc3_sessao','cdc_esp','cdc_admin','cdc_espnome'].forEach(k=>localStorage.removeItem(k));}catch(e){}idToken=null;location.reload();}
 
 /* ---------- entrada ---------- */
 {const vl=document.getElementById('versao-login');if(vl)vl.textContent='Versão '+VERSAO_APP+(TESTE?' (teste)':'');}
@@ -2175,7 +2250,7 @@ async function iniciarApp(){
   $('#tela-login').style.display='none';$('#app').style.display='block';$('#carregando').style.display='flex';
   try{await recarregar();await garantirCategorias();}catch(e){toast(e.message);}
   $('#carregando').style.display='none';
-  if(!movs().length&&!D.some(x=>x.kind==='config')){
+  if(ADMIN&&!movs().length&&!D.some(x=>x.kind==='config')){
     try{D.push(await db.criar({kind:'config',semeado:true}));await carregarExemplo();}catch(e){toast(e.message);}
   }
   let abrirNovo=false;
@@ -2196,15 +2271,34 @@ $('#form-login').addEventListener('submit',async e=>{
   const u=$('#in-usuario').value.trim().toLowerCase(),s=$('#in-senha').value;
   const er=$('#erro-login'),bt=$('#btn-entrar');er.textContent='';bt.disabled=true;bt.textContent='Entrando…';
   try{
-    if(TESTE){if(u!=='familia'||s!=='28642155')throw new Error('Usuário ou senha incorretos.');guardar('cdc3_sessao','1');}
-    else{await autenticar(u==='familia'?EMAIL_FAMILIA:u,s);}
+    const un=nomeUsuario(u);
+    if(TESTE){
+      if(un==='familia'&&s==='28642155'){definirEspaco('familia',true,'Família');guardar('cdc3_sessao','familia');}
+      else{
+        const us=testeUsuarios().find(x=>x.usuario===un&&x.senha===s);
+        if(!us)throw new Error('Usuário ou senha incorretos.');
+        const ep=testeLer().find(x=>x.kind==='espaco'&&x.usuario===un);
+        if(ep&&ep.ativo===false)throw new Error('Este acesso foi desativado.');
+        definirEspaco(un,false,(ep&&ep.nome)||un);guardar('cdc3_sessao',un);
+      }
+    }else{
+      const uid=await autenticar(un==='familia'?EMAIL_FAMILIA:(u.indexOf('@')>0?u.trim().toLowerCase():un+EMAIL_DOM),s);
+      if(un==='familia'){definirEspaco(uid,true,'Família');}
+      else{
+        definirEspaco(uid,false,un);
+        const eps=await db.listarEspacos();
+        const ep=eps.find(x=>x.uid===uid);
+        if(ep&&ep.ativo===false){idToken=null;guardar('cdc_refresh','');throw new Error('Este acesso foi desativado.');}
+        if(ep)definirEspaco(uid,false,ep.nome);
+      }
+    }
     await iniciarApp();
   }catch(err){er.textContent=err.message;}
   bt.disabled=false;bt.textContent='Entrar';
 });
 (async function(){
-  if(TESTE){if(ler('cdc3_sessao')==='1')iniciarApp();}
-  else if(ler('cdc_refresh')&&await renovarToken())iniciarApp();
+  if(TESTE){const ss=ler('cdc3_sessao');if(ss){if(ss==='1'||ss==='familia')definirEspaco('familia',true,'Família');else{const ep=testeLer().find(x=>x.kind==='espaco'&&x.usuario===ss);definirEspaco(ss,false,(ep&&ep.nome)||ss);}iniciarApp();}}
+  else if(ler('cdc_refresh')&&await renovarToken()){definirEspaco(ESP,ADMIN,ESP_NOME);iniciarApp();}
 })();
 
 /* ---------- atualização automática ---------- */
@@ -2225,6 +2319,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
