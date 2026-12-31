@@ -332,7 +332,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.34.0';
+const VERSAO_APP = '3.35.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -635,7 +635,7 @@ function linhaMov(x){
   const pil=st.pago?`<span class="pilula ok">${st.txt}</span>`:`<span class="pilula ${st.cls}">${st.txt}</span>`;
   const parc=x.nParc>1?` · ${x.parcN}/${x.nParc}`:'';
   const sub=[esc(dataCurta(x.data)),esc(x.cat),x.cartao?(bolinhaCartao(x.cartao)+esc(x.cartao)):(x.tipo==='saida'&&x.forma?esc(x.forma):''),esc(x.quem)].filter(Boolean).join(' · ');
-  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div><button class="lixo" data-excluir="${esc(x.id)}" aria-label="Excluir lançamento" title="Excluir">🗑️</button></div>`;
+  return `<div class="linha faixa ${st.pago?'pg':st.cls}" data-edit="${esc(x.id)}"><div class="corpo"><div class="nome">${esc(x.desc)}${parc}${x.obs?' 📝':''}</div><div class="sub">${sub}</div></div><div class="dir"><div class="val ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><button class="pil-btn" data-alterna="${esc(x.id)}" aria-label="Pagar ou mudar situação">${pil}</button></div><button class="lixo" data-excluir="${esc(x.id)}" aria-label="Excluir lançamento" title="Excluir">🗑️</button></div>`;
 }
 function telaResumo(){
   const r=resumoMes(mes);
@@ -697,7 +697,7 @@ function listaFiltrada(){
     else if(filtroLista==='falta')l=l.filter(x=>x.tipo==='saida'&&!x.pago);
   }
   if(ocultarPagos)l=l.filter(x=>!x.pago);
-  if(busca){const b=busca.toLowerCase();l=l.filter(x=>(x.desc+' '+(x.cat||'')+' '+(x.quem||'')+' '+(x.cartao||'')).toLowerCase().includes(b));}
+  if(busca){const b=busca.toLowerCase();l=l.filter(x=>(x.desc+' '+(x.cat||'')+' '+(x.quem||'')+' '+(x.cartao||'')+' '+(x.obs||'')).toLowerCase().includes(b));}
   return l.sort((a,b)=>a.data.localeCompare(b.data)||a.desc.localeCompare(b.desc));
 }
 /* ---------- datas extras ---------- */
@@ -845,6 +845,7 @@ function abrirDetalhe(id){
   const info=infoLancamento(x).slice(1);
   let corpo=`<div style="text-align:center;margin:4px 0 2px"><div class="dica" style="margin:0">${esc(x.cat||'')}${x.cartao?' · '+esc(x.cartao):''}</div><div class="det-valor ${sai?'':'verde'}">${sai?'':'+'}${fmt(x.valor)}</div><span class="pilula ${st.pago?'ok':st.cls}">${esc(st.txt)}${x.pago&&x.dataPag?' em '+dataBR(x.dataPag):''}</span></div>`;
   corpo+=`<div class="det-grid">${info.filter(i=>i[0]!=='Situação').map(i=>`<div><small>${esc(i[0])}</small><b ${i[2]?`style="color:${i[2]}"`:''}>${esc(i[1])}</b></div>`).join('')}</div>`;
+  if(x.obs)corpo+=`<div class="card" style="margin:12px 0 0"><h2 style="margin:0 0 6px;font-size:15px">📝 Observações</h2><div style="white-space:pre-wrap;word-break:break-word">${esc(x.obs)}</div></div>`;
   if(serie){
     const pagas=g.filter(d=>d.pago),falta=g.filter(d=>!d.pago);
     corpo+=`<h2 style="margin:16px 0 4px;font-size:15px;color:var(--suave)">${x.cartao?'Parcelas da compra':'Todas as parcelas'}</h2>`;
@@ -1724,6 +1725,7 @@ function novoLancamento(){
     <label class="rot">Quem lançou</label>
     <div class="chips" id="f-quem"></div>
     <div class="inline-novo oculto" id="novo-quem"><input id="nq-nome" placeholder="Nome da pessoa"><button type="button" class="btn peq" id="nq-ok">Adicionar</button></div>
+    <label class="rot">Observação (opcional)</label><textarea id="f-obs" rows="2" placeholder="Ex.: pago no balcão, protocolo 123, combinei desconto…"></textarea>
     <div class="acoes"><button class="btn" id="f-salvar">Salvar</button></div>`);
   const $s=q=>$(q,s);
   const catPadrao=()=>$s('#f-cat').value;
@@ -1901,6 +1903,7 @@ function novoLancamento(){
         for(let i=0;i<n;i++){const mi=addMes(m0,i);lista.push({kind:'mov',tipo:f.tipo,forma:f.tipo==='saida'?f.forma:'',conta:f.conta||'',desc,valor:val(i),cat,quem:f.quem,cartao:'',compra:'',data:i===0?data:dataNoMes(mi,dia),mes:mi,pago:i===0?pago:false,dataPag:(i===0&&pago)?hojeISO():'',parcN:i+1,nParc:n,grupo,rec:f.modo==='rec'});}
       }
     }
+    {const obsN=($s('#f-obs').value||'').trim();if(obsN)lista.forEach(o=>{o.obs=obsN;});}
     fecharSheet();toast(lista.length>1?'Salvando '+lista.length+' lançamentos…':'Salvando…');
     try{await emLotes(lista,async o=>{D.push(await db.criar(o));});}catch(e){D=D.slice();try{await recarregar();render();}catch(_){ }throw e;}
     mes=lista[lista.length>1&&lista[0].origem==='emprestimo'?0:0].mes;
@@ -1948,6 +1951,7 @@ function abrirEdicao(id){
     ${(!cart&&contasCE().length)?`<label class="rot">Conta</label><select id="e-conta">${optsConta(x.conta||'')}</select>`:''}
     ${(cart&&serie)?`<label class="interr"><span>Assinatura recorrente (vale para toda a série; só o mês atual usa o limite)</span><input type="checkbox" id="e-rec" ${x.rec?'checked':''}></label>`:''}
     <label class="interr"><span>${sai?'Esta parcela já está paga':'Esta já foi recebida'}</span><input type="checkbox" id="e-pago" ${x.pago?'checked':''}></label>
+    <label class="rot">Observações</label><textarea id="e-obs" rows="2" placeholder="Anotações para consultar depois">${esc(x.obs||'')}</textarea>
     <label class="rot">Quem</label><select id="e-quem">${pessoas().map(p=>`<option ${p===x.quem?'selected':''}>${esc(p)}</option>`).join('')}${pessoas().includes(x.quem)?'':`<option selected>${esc(x.quem)}</option>`}</select>
     <div class="acoes">
       <button class="btn" id="e-salvar">Salvar</button>
@@ -1969,7 +1973,7 @@ function abrirEdicao(id){
     if(alvos.length>1&&!confirm('Aplicar a mudança em '+alvos.length+' lançamentos?'))return;
     fecharSheet();
     for(const a of alvos){
-      const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem});
+      const n=Object.assign({},a,{valor:(a.id===x.id||Math.abs(v-x.valor)>0.004)?v:a.valor,desc,cat,quem,obs:$s('#e-obs').value.trim()});
       if($s('#e-conta'))n.conta=$s('#e-conta').value;
 
       if(a.id===x.id){
@@ -1997,6 +2001,7 @@ function abrirPagamento(x){
     <label class="rot">Juros / multa (se houver)</label><input id="p-juros" inputmode="decimal" placeholder="0,00">
     <div class="dica">O juros é lançado à parte, como uma despesa "Juros e multas", e não muda o valor da conta.</div>
     <label class="rot">Data do pagamento</label><input id="p-data" type="date" value="${hojeISO()}">
+    <label class="rot">Observação do pagamento (opcional)</label><textarea id="p-obs" rows="2" placeholder="Ex.: pago no balcão, protocolo 123, desconto combinado…"></textarea>
     ${contasCE().length?`<label class="rot">Pagar com qual conta?</label><select id="p-conta">${optsConta(x.conta||ler('cdc3_conta')||'')}</select><div class="dica">O valor sai do saldo dessa conta. Se não tiver saldo, ela usa o cheque especial.</div>`:''}
     <div class="card" style="margin-top:14px;text-align:center"><div class="dica">Total que sai do seu bolso</div><div id="p-total" style="font-size:22px;font-weight:800"></div></div>
     <div class="acoes"><button class="btn" id="p-ok">Confirmar pagamento</button></div>`);
@@ -2010,13 +2015,14 @@ function abrirPagamento(x){
     if(!(v>0)){toast('Digite o valor pago.');return;}
     if(v>x.valor+0.004){toast('O valor passou da conta. O que passou é juros: use o campo de juros.');return;}
     if(j<0){toast('Juros inválido.');return;}
+    const nota=$('#p-obs',s).value.trim();const obsPag=nota?((x.obs?x.obs+'\n':'')+dataBR(dp)+': '+nota):(x.obs||'');
     fecharSheet();const btn=$('#p-ok',s);btn.disabled=true;
     try{
       if(v<x.valor-0.004){
-        D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:''}));
-        const n=Object.assign({},x,{valor:Math.round((x.valor-v)*100)/100});await db.atualizar(n);Object.assign(x,n);
+        D.push(await db.criar({kind:'mov',tipo:'saida',desc:x.desc+' (pagamento parcial)',valor:v,cat:x.cat,quem:x.quem,cartao:'',compra:'',data:dp,mes:x.mes,pago:true,dataPag:dp,conta,parcN:1,nParc:1,grupo:'',obs:obsPag}));
+        const n=Object.assign({},x,{valor:Math.round((x.valor-v)*100)/100,obs:obsPag});await db.atualizar(n);Object.assign(x,n);
       }else{
-        const n=Object.assign({},x,{pago:true,dataPag:dp,conta});await db.atualizar(n);Object.assign(x,n);
+        const n=Object.assign({},x,{pago:true,dataPag:dp,conta,obs:obsPag});await db.atualizar(n);Object.assign(x,n);
       }
       if(j>0){
         await garantirCat('Juros e multas');
@@ -2049,6 +2055,7 @@ function pagarFatura(cid){
     <div id="pf-info" class="dica" style="margin:8px 0"></div>
     <label class="rot">Juros / multa / encargos (se houver)</label><input id="f-juros" inputmode="decimal" placeholder="0,00">
     <label class="rot">Data do pagamento</label><input id="f-dpag" type="date" value="${hojeISO()}">
+    <label class="rot">Observação do pagamento (opcional)</label><textarea id="pf-obs" rows="2" placeholder="Ex.: paguei pelo app, negociei o valor…"></textarea>
     ${contasCE().length?`<label class="rot">Pagar com qual conta?</label><select id="f-conta2">${optsConta(ler('cdc3_conta')||'')}</select>`:''}
     <div class="acoes"><button class="btn" id="f-ok">Confirmar pagamento</button></div>`);
   const total=()=>abertos(sel).reduce((a,x)=>a+x.valor,0);
@@ -2069,13 +2076,14 @@ function pagarFatura(cid){
     const dp=$('#f-dpag',s).value||hojeISO();
     const conta=$('#f-conta2',s)?$('#f-conta2',s).value:'';if($('#f-conta2',s))guardar('cdc3_conta',conta);
     const itens=abertos(sel);
+    const notaF=$('#pf-obs',s).value.trim();
     fecharSheet();
     let resta=Math.round(v*100)/100;
     for(const x of itens){
       if(resta<=0.004)break;
-      if(resta>=x.valor-0.004){const n=Object.assign({},x,{pago:true,dataPag:dp,conta});await db.atualizar(n);Object.assign(x,n);resta=Math.round((resta-x.valor)*100)/100;}
+      if(resta>=x.valor-0.004){const n=Object.assign({},x,{pago:true,dataPag:dp,conta});if(notaF)n.obs=(x.obs?x.obs+'\n':'')+dataBR(dp)+': '+notaF;await db.atualizar(n);Object.assign(x,n);resta=Math.round((resta-x.valor)*100)/100;}
       else{
-        const pago=Object.assign({},x,{desc:x.desc+' (pago parcial)',valor:resta,pago:true,dataPag:dp,conta,grupo:'',rec:false});delete pago.id;
+        const pago=Object.assign({},x,{desc:x.desc+' (pago parcial)',valor:resta,pago:true,dataPag:dp,conta,grupo:'',rec:false});if(notaF)pago.obs=(x.obs?x.obs+'\n':'')+dataBR(dp)+': '+notaF;delete pago.id;
         D.push(await db.criar(pago));
         const n=Object.assign({},x,{valor:Math.round((x.valor-resta)*100)/100});await db.atualizar(n);Object.assign(x,n);resta=0;
       }
@@ -2373,6 +2381,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
