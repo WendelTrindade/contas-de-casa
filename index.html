@@ -316,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.31.0';
+const VERSAO_APP = '3.32.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1059,6 +1059,38 @@ function barraVisao(){
   return `<div class="barra-visao" style="justify-content:flex-end"><button class="btn sec peq" data-relatorio="1">📄 PDF</button></div>`;
 }
 
+function abrirTrazerAnteriores(){
+  const destino=mes;let modo='pend',mesOrig=addMes(destino,-1);
+  const s=sheet('Trazer contas anteriores',`<div class="dica" style="margin:0 0 8px">Escolha as contas e elas vão para <b>${esc(capa(nomeMes(destino)))}</b>.</div>
+    <div class="chips" id="ta-modo"><button type="button" class="chip on" data-tm="pend">Não pagas (mudar para este mês)</button><button type="button" class="chip" data-tm="copia">Repetir contas de um mês</button></div>
+    <div id="ta-mbox" class="oculto"><label class="rot">Repetir contas de qual mês?</label><select id="ta-mes">${[1,2,3,4,5,6,7,8,9,10,11,12].map(n=>{const m=addMes(destino,-n);return `<option value="${m}" ${m===mesOrig?'selected':''}>${esc(capa(nomeMes(m)))}</option>`;}).join('')}</select></div>
+    <label class="rot">Dia do vencimento (deixe vazio para manter o dia de cada conta)</label><input id="ta-dia" inputmode="numeric" placeholder="Ex.: 10">
+    <div id="ta-lista"></div>
+    <div class="acoes"><button class="btn" id="ta-ok">Trazer para este mês</button></div>`);
+  let itens=[];
+  const montar=()=>{
+    itens=movs().filter(x=>x.tipo==='saida'&&!x.cartao&&(modo==='pend'?(!x.pago&&x.mes<destino):x.mes===mesOrig)).sort((a,b)=>a.data.localeCompare(b.data));
+    $('#ta-lista',s).innerHTML=itens.length?`<div class="dica" style="margin:8px 0"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ta-todos" checked> Marcar todas (${itens.length})</label></div>`+itens.map((x,i)=>`<div class="linha" style="align-items:center"><input type="checkbox" class="ta-ck" data-i="${i}" checked style="flex:none;width:22px;height:22px"><div class="corpo"><div class="nome">${esc(x.desc)}</div><div class="sub">${esc(capa(nomeMes(x.mes)))} · vence ${dataCurta(x.data)}${x.pago?' · já paga':''}</div></div><input class="ta-v" data-i="${i}" inputmode="decimal" value="${x.valor.toFixed(2).replace('.',',')}" style="flex:none;width:96px;text-align:right"></div>`).join(''):`<div class="vazio">${modo==='pend'?'Nenhuma conta sem pagar de meses anteriores.':'Nenhuma conta neste mês.'}</div>`;
+    const t=$('#ta-todos',s);if(t)t.onchange=()=>$$('.ta-ck',s).forEach(c=>c.checked=t.checked);
+  };
+  $$('[data-tm]',s).forEach(b=>b.onclick=()=>{modo=b.dataset.tm;$$('[data-tm]',s).forEach(x=>x.classList.toggle('on',x===b));$('#ta-mbox',s).classList.toggle('oculto',modo==='pend');$('#ta-ok',s).textContent=modo==='pend'?'Trazer para este mês':'Repetir neste mês';montar();});
+  $('#ta-mes',s).onchange=e=>{mesOrig=e.target.value;montar();};
+  montar();
+  $('#ta-ok',s).onclick=()=>agir(async()=>{
+    const diaV=$('#ta-dia',s).value.trim();const dia=diaV?parseInt(diaV,10):0;
+    if(diaV&&!(dia>=1&&dia<=31))throw new Error('Dia do vencimento inválido (1 a 31).');
+    const sel=$$('.ta-ck',s).filter(c=>c.checked).map(c=>Number(c.dataset.i));
+    if(!sel.length)throw new Error('Marque pelo menos uma conta.');
+    const tarefas=sel.map(i=>{const x=itens[i];const v=lerValor($$('.ta-v',s).find(e=>Number(e.dataset.i)===i).value);if(!isFinite(v)||v<=0)throw new Error('Valor inválido em "'+x.desc+'".');return {x,v};});
+    fecharSheet();toast('Trazendo…');
+    await emLotes(tarefas,async({x,v})=>{
+      const d=dataNoMes(destino,dia||parseInt(x.data.slice(8,10),10));
+      if(modo==='pend'){const n=Object.assign({},x,{valor:v,data:d,mes:destino});await db.atualizar(n);Object.assign(x,n);}
+      else{const n=Object.assign({},x,{valor:v,data:d,mes:destino,pago:false,dataPag:'',grupo:'',parcN:1,nParc:1,rec:false});delete n.id;D.push(await db.criar(n));}
+    },8);
+    render();toast(modo==='pend'?'Contas movidas para este mês.':'Contas repetidas neste mês.');
+  });
+}
 function telaLista(){
   const fl=[['todos','Todos'],['saidas','Saídas'],['entradas','Entradas'],['falta','Falta pagar'],['atrasadas','Atrasadas']];
   
@@ -1067,6 +1099,7 @@ function telaLista(){
   h+=chavePagos();
   h+=`<div class="chips rolar">${fl.map(f=>`<button class="chip ${filtroLista===f[0]?'on':''}" data-filtro="${f[0]}">${f[1]}</button>`).join('')}</div>`;
   h+=`<div class="leg-cores"><span><i style="background:var(--c-verm)"></i>Vencida</span><span><i style="background:var(--c-amar)"></i>Até 3 dias</span><span><i style="background:var(--c-azul)"></i>4 a 10 dias</span><span><i style="background:var(--c-verde)"></i>Mais de 10 dias</span></div>`;
+  h+=`<div class="acoes" style="margin:0 0 10px"><button class="btn sec" data-trazer="1">📥 Trazer contas de meses anteriores para ${esc(nomeMes(mes))}</button></div>`;
   h+=`<input id="in-busca" type="search" placeholder="Buscar (nome, categoria, pessoa)" value="${esc(busca)}" style="margin-bottom:12px">`;
   h+=`<div class="card">`;
   if(!l.length)h+=`<div class="vazio">Nenhum lançamento aqui.</div>`;
@@ -1537,6 +1570,7 @@ function ligarTela(){
   $$('[data-ocpagos]',c).forEach(i=>i.onchange=()=>{ocultarPagos=i.checked;guardar('cdc3_ocpagos',ocultarPagos?'1':'0');render();});
   $$('[data-visao]',c).forEach(b=>b.onclick=()=>{visaoLista=b.dataset.visao;render();});
   $$('[data-relatorio]',c).forEach(b=>b.onclick=abrirRelatorio);
+  $$('[data-trazer]',c).forEach(b=>b.onclick=abrirTrazerAnteriores);
   $$('[data-cal-modo]',c).forEach(b=>b.onclick=()=>{calModo=b.dataset.calModo;render();abrirPeriodo(calModo,calData);});
   $$('[data-cal-nav]',c).forEach(b=>b.onclick=()=>{calNav(Number(b.dataset.calNav));render();});
   $$('[data-cal-hoje]',c).forEach(b=>b.onclick=()=>{calData=hojeISO();mes=mesDe(calData);render();});
@@ -2319,6 +2353,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
