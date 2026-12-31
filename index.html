@@ -316,7 +316,7 @@ table.tab-parc{width:100%;border-collapse:collapse;font-size:13.5px}
 <script>
 (function(){
 'use strict';
-const VERSAO_APP = '3.32.0';
+const VERSAO_APP = '3.33.0';
 const TESTE = false;
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCO43nfa6-5BpkTI2uDihaUjckDgcq-T6U", projectId:"contas-de-casa-6f2bc" };
 const EMAIL_FAMILIA = "familia@contas-de-casa.app";
@@ -1692,14 +1692,14 @@ function novoLancamento(){
     <div id="sec-fin" class="oculto">
       <label class="rot">O que está financiando?</label><input id="fin-desc" placeholder="Ex.: Casa, Carro, Moto">
       <div class="duas"><div><label class="rot">Valor do bem (opcional)</label><input id="fin-bem" inputmode="decimal" placeholder="0,00"></div><div><label class="rot">Entrada paga (opcional)</label><input id="fin-ent" inputmode="decimal" placeholder="0,00"></div></div>
-      <label class="rot">Valor financiado</label><input id="fin-valor" class="valor-grande" inputmode="decimal" placeholder="0,00">
+      <label class="rot">Valor financiado (pode deixar vazio se souber a parcela)</label><input id="fin-valor" class="valor-grande" inputmode="decimal" placeholder="0,00">
       <div class="dica" id="fin-dica-fin">Se você informar o valor do bem e a entrada, o financiado é calculado sozinho.</div>
       <div class="duas"><div><label class="rot">Nº de parcelas</label><input id="fin-n" type="number" min="1" max="480" value="48" inputmode="numeric"></div><div><label class="rot">Juros (%)</label><input id="fin-taxa" inputmode="decimal" placeholder="0 = sem juros"></div></div>
       <div class="chips" style="margin-top:10px" id="fin-per"><button type="button" class="chip on" data-p="mes">ao mês</button><button type="button" class="chip" data-p="ano">ao ano</button></div>
       <label class="rot">Como são as parcelas?</label>
       <div class="chips" id="fin-sis"><button type="button" class="chip on" data-sis="price">Fixas (Price)</button><button type="button" class="chip" data-sis="sac">Diminuem todo mês (SAC)</button></div>
-      <div class="duas"><div><label class="rot">Seguro/taxas por mês</label><input id="fin-seg" inputmode="decimal" placeholder="0,00"></div><div id="fin-bloco-parc"><label class="rot">Parcela do banco</label><input id="fin-parc" inputmode="decimal" placeholder="se souber"></div></div>
-      <div class="dica">Se o banco informou o valor da parcela, digite aqui que ele vale no lugar do cálculo.</div>
+      <div class="duas"><div><label class="rot">Seguro/taxas por mês</label><input id="fin-seg" inputmode="decimal" placeholder="0,00"></div><div id="fin-bloco-parc"><label class="rot">Valor da parcela</label><input id="fin-parc" inputmode="decimal" placeholder="se souber"></div></div>
+      <div class="dica">Já sabe só a parcela e a quantidade (ex.: 149 parcelas de R$ 548)? Preencha o <b>Nº de parcelas</b> e o <b>Valor da parcela</b> e deixe o valor financiado vazio. Se informar também o valor financiado, a parcela digitada vale no lugar do cálculo.</div>
       <div class="card" style="margin-top:12px"><div class="dica" id="fin-resumo" style="margin:0;color:var(--texto)"></div></div>
       <div class="duas"><div><label class="rot">Data da compra / entrada</label><input id="fin-data" type="date" value="${hojeISO()}"></div><div><label class="rot">1º vencimento</label><input id="fin-venc" type="date" value="${dataNoMes(addMes(mesDe(hojeISO()),1),parseInt(hojeISO().slice(8,10),10))}"></div></div>
       <label class="interr"><span>Lançar a entrada como gasto já pago</span><input type="checkbox" id="fin-lanc-ent" checked></label>
@@ -1748,6 +1748,10 @@ function novoLancamento(){
     const i=f.fper==='ano'?Math.pow(1+t/100,1/12)-1:t/100;
     let seg=lerValor($s('#fin-seg').value);if(!isFinite(seg)||seg<0)seg=0;
     const pf=lerValor($s('#fin-parc').value);
+    if(!(F>0)&&isFinite(pf)&&pf>0&&f.fsis!=='sac'){ // só parcela × quantidade
+      const lista=[];for(let k=1;k<=n;k++)lista.push({parcela:Math.round((pf+seg)*100)/100,juros:0,amort:Math.round(pf*100)/100});
+      return {ok:true,F:0,n,lista,seg,soParcela:true};
+    }
     if(!(F>0))return {ok:false,lista:[]};
     const lista=[];let saldo=F;
     for(let k=1;k<=n;k++){
@@ -1761,9 +1765,9 @@ function novoLancamento(){
   }
   function resumoFin(){
     const t=tabelaFin();
-    if(!t.ok){$s('#fin-resumo').textContent='Preencha o valor financiado para ver as parcelas.';return;}
+    if(!t.ok){$s('#fin-resumo').textContent='Preencha o valor financiado, ou só o nº de parcelas e o valor da parcela, para ver o total.';return;}
     const tot=t.lista.reduce((s,x)=>s+x.parcela,0),jur=t.lista.reduce((s,x)=>s+x.juros,0);
-    $s('#fin-resumo').innerHTML=`${t.n} parcelas · 1ª de <b>${fmt(t.lista[0].parcela)}</b>${f.fsis==='sac'?` · última de <b>${fmt(t.lista[t.n-1].parcela)}</b>`:''}<br>Total a pagar <b>${fmt(tot)}</b> · juros ${fmt(jur)}${t.seg>0?' (com seguro/taxas)':''}`;
+    $s('#fin-resumo').innerHTML=`${t.n} parcelas · 1ª de <b>${fmt(t.lista[0].parcela)}</b>${f.fsis==='sac'?` · última de <b>${fmt(t.lista[t.n-1].parcela)}</b>`:''}<br>Total a pagar <b>${fmt(tot)}</b>${t.soParcela?'':` · juros ${fmt(jur)}`}${t.seg>0?' (com seguro/taxas)':''}`;
   }
   function atualizar(){
     const emp=f.tipo==='emp',fin=f.tipo==='fin',ent=f.tipo==='entrada',cart=!!f.cartao&&!ent;
@@ -1836,7 +1840,7 @@ function novoLancamento(){
       const t=tabelaFin();
       const desc0=($s('#fin-desc').value||'').trim();
       if(!desc0){toast('Diga o que está financiando.');return;}
-      if(!t.ok){toast('Digite o valor financiado.');return;}
+      if(!t.ok){toast('Digite o valor financiado, ou só a quantidade e o valor da parcela.');return;}
       const d0=$s('#fin-data').value||hojeISO(),v1=$s('#fin-venc').value||dataNoMes(addMes(mesDe(d0),1),parseInt(d0.slice(8,10),10));
       const ent=lerValor($s('#fin-ent').value);
       await garantirCat('Financiamentos');
@@ -2353,6 +2357,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 <style>@media print{#credito-wt{display:none!important}}</style>
 <div id="credito-wt" style="text-align:center;font-size:11px;line-height:1.5;padding:12px 8px;opacity:.75;color:inherit;font-family:inherit;">Desenvolvido por <strong>Wendel Trindade</strong> &middot; <a href="mailto:oficial.respostas@gmail.com" style="color:inherit;">oficial.respostas@gmail.com</a></div>
 <script>(function(){try{var c=document.getElementById('credito-wt');var sel='#tela-login .cartao-login';var a=sel?document.querySelector(sel):null;if(a&&c){c.style.padding='14px 4px 0';a.appendChild(c);}}catch(e){}})();</script>
+
 
 
 
